@@ -243,13 +243,14 @@ fn bind_uses_git_identity_and_preserves_repo_and_existing_project() {
     let file = f.vault.join("40-projects/sample/README.md");
     let project = fs::read_to_string(&file).unwrap();
     for field in [
-        "proj-sample",
         "git.example/org/repo",
         "Sample project",
         "Retain history",
     ] {
         assert!(project.contains(field), "{project}");
     }
+    assert!(!project.contains("kind: project"), "redundant kind should be omitted: {project}");
+    assert!(!project.contains("id: proj-sample"), "redundant id should be omitted: {project}");
     run(&mut bind, 1);
     assert_eq!(fs::read_to_string(&file).unwrap(), project);
     run(bind.arg("--force"), 0);
@@ -339,9 +340,7 @@ fn capture_creates_unique_complete_atoms_in_parallel() {
         assert!(paths.insert(path.to_owned()), "{path}");
         let doc = fs::read_to_string(f.vault.join(path)).unwrap();
         for value in [
-            id,
             "user-confirmed",
-            "feedback",
             "Keep drafts",
             "rust",
             "cli",
@@ -349,6 +348,10 @@ fn capture_creates_unique_complete_atoms_in_parallel() {
         ] {
             assert!(doc.contains(value), "{doc}");
         }
+        assert!(!doc.contains(&format!("id: {id}")), "id should be inferred from filename: {doc}");
+        assert!(!doc.contains("kind: atom"), "kind should be inferred from path: {doc}");
+        assert!(!doc.contains("category: feedback"), "category should be inferred from filename: {doc}");
+        assert!(!doc.contains("scope: global"), "default global scope should be omitted: {doc}");
     }
     assert_eq!(
         fs::read_dir(f.vault.join("00-inbox/atoms"))
@@ -540,7 +543,6 @@ fn check_reports_invalid_metadata_references_and_secrets_in_code() {
             PROJECT.replace("other.md", "absent.md"),
         ),
         ("10-me/CORE.md", "---\nkind: core\nid: core\n---\n".to_string()),
-        ("10-me/CORE.md", "---\nid: core\nsummary: Core\n---\n".to_string()),
         (
             "00-inbox/atoms/first.md",
             format!("{ATOM}\n```text\n{secret}\n```\n"),
@@ -553,6 +555,10 @@ fn check_reports_invalid_metadata_references_and_secrets_in_code() {
         f.write(path, &valid);
         f.run(&["check"], 0);
     }
+    f.write("misc/stray.md", "---\nsummary: Missing kind outside managed role\n---\nBody.\n");
+    let stray = json(&f.run(&["check", "--format", "json"], 1));
+    assert!(stray.to_string().contains("missing required frontmatter key 'kind'"), "{stray}");
+    fs::remove_file(f.vault.join("misc/stray.md")).unwrap();
 }
 
 #[test]

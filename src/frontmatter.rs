@@ -6,6 +6,7 @@ pub const ALLOWED_KINDS: &[&str] = &[
     "capability",
     "craft",
     "project",
+    "note",
     "atom",
     "draft",
     "brief",

@@ -12,7 +12,7 @@ read_when:
 
 ## 基线状态
 
-- **当前阶段**：推进 `engram 0.0.8`（基于 Round 1「留个边」双独立复盘修复蒸馏失忆、核心档案规范路径、`bind` 中文化与静默回复礼仪；下一阶段执行高复杂度 Round 2/3 Codex Desktop GUI 实验-优化循环，`0.1.0` 待主理人人工验收后发布）。
+- **当前阶段**：完成 `engram 0.0.9`（路径推断最小 frontmatter、二级目录/项目子笔记拆分、`bind --update --summary` 默认摘要同步，以及 Round 2「营地小仓」复盘的语言确认/纠偏修订/收尾核对规则；下一步执行高复杂度 Round 3 及 Series B 3 轮长程实验，`0.1.0` 待主理人人工验收后发布）。
 - **默认分支**：`main`（GitHub Flow；当前推进分支 `feat/engram-mvp`，远端 `AMindFlow/engram` 私有仓）。
 - **合并策略**：`pr-update-and-merge`（私有免费组织暂不支持 repository ruleset）。
 

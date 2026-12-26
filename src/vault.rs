@@ -380,7 +380,231 @@ fn is_under(rel: &str, prefix: &str) -> bool {
         && (rel == prefix || rel.strip_prefix(prefix).is_some_and(|r| r.starts_with('/')))
 }
 
-fn detect_role(rel: &str, cfg: &VaultConfig) -> Option<String> {
+pub(crate) fn is_valid_iso_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return false;
+    }
+    if !(b[0..4].iter().all(u8::is_ascii_digit)
+        && b[5..7].iter().all(u8::is_ascii_digit)
+        && b[8..10].iter().all(u8::is_ascii_digit))
+    {
+        return false;
+    }
+    let m: u32 = s[5..7].parse().unwrap_or(0);
+    let d: u32 = s[8..10].parse().unwrap_or(0);
+    (1..=12).contains(&m) && (1..=31).contains(&d)
+}
+
+fn strip_md_ext(s: &str) -> &str {
+    s.strip_suffix(".md")
+        .or_else(|| s.strip_suffix(".MD"))
+        .unwrap_or(s)
+}
+
+fn split_iso_date_prefix(stem: &str) -> Option<(&str, &str)> {
+    let b = stem.as_bytes();
+    if b.len() < 12 || b[10] != b'-' || !b[..10].is_ascii() {
+        return None;
+    }
+    let day = std::str::from_utf8(&b[..10]).ok()?;
+    if !is_valid_iso_date(day) {
+        return None;
+    }
+    let rest = stem.get(11..)?;
+    if rest.is_empty() {
+        return None;
+    }
+    Some((day, rest))
+}
+
+fn is_base36_6(s: &str) -> bool {
+    s.len() == 6 && s.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_lowercase())
+}
+
+pub(crate) fn path_inferred_id(
+    rel: &str,
+    cfg: &crate::config::VaultConfig,
+    kind: &str,
+) -> Option<String> {
+    let rel_norm = norm_rel(rel);
+    match kind {
+        "core" => {
+            let expected = format!("{}/CORE.md", norm_rel(&cfg.roles.me));
+            (rel_norm == expected).then(|| "core".to_string())
+        }
+        "taste" => {
+            let prefix = format!("{}/", norm_rel(&cfg.roles.me));
+            let sub = rel_norm.strip_prefix(&prefix)?;
+            let flat = strip_md_ext(sub).replace('/', "-");
+            Some(if flat.starts_with("taste-") { flat } else { format!("taste-{flat}") })
+        }
+        "capability" => {
+            let prefix = format!("{}/", norm_rel(&cfg.roles.env));
+            let sub = rel_norm.strip_prefix(&prefix)?;
+            let flat = strip_md_ext(sub).replace('/', "-");
+            Some(if flat.starts_with("cap-") { flat } else { format!("cap-{flat}") })
+        }
+        "craft" => {
+            let prefix = format!("{}/", norm_rel(&cfg.roles.craft));
+            let sub = rel_norm.strip_prefix(&prefix)?;
+            let flat = strip_md_ext(sub).replace('/', "-");
+            Some(if flat.starts_with("craft-") { flat } else { format!("craft-{flat}") })
+        }
+        "project" => {
+            let prefix = format!("{}/", norm_rel(&cfg.roles.projects));
+            let sub = rel_norm.strip_prefix(&prefix)?;
+            let (slug, rest) = sub.split_once('/')?;
+            (rest == "README.md" && !slug.is_empty()).then(|| format!("proj-{slug}"))
+        }
+        "note" => {
+            let prefix = format!("{}/", norm_rel(&cfg.roles.projects));
+            let sub = rel_norm.strip_prefix(&prefix)?;
+            let (slug, rest) = sub.split_once('/')?;
+            if slug.is_empty() || rest == "README.md" {
+                return None;
+            }
+            let flat = strip_md_ext(rest).replace('/', "-");
+            Some(format!("note-{slug}-{flat}"))
+        }
+        "atom" => {
+            let prefix = format!("{}/", norm_rel(&cfg.roles.atoms));
+            let sub = rel_norm.strip_prefix(&prefix)?;
+            if sub.contains('/') {
+                return None;
+            }
+            let stem = strip_md_ext(sub);
+            let (day, rest) = split_iso_date_prefix(stem)?;
+            let (cat, after_cat) = rest.split_once('-')?;
+            if !frontmatter::ALLOWED_CATEGORIES.contains(&cat) {
+                return None;
+            }
+            let suffix = after_cat.rsplit_once('-').map(|(_, s)| s).unwrap_or(after_cat);
+            if !is_base36_6(suffix) {
+                return None;
+            }
+            Some(format!("obs-{}-{suffix}", day.replace('-', "")))
+        }
+        "draft" | "brief" => {
+            let subdir = if kind == "draft" { "drafts" } else { "briefs" };
+            let prefix = format!("{}/{subdir}/", norm_rel(&cfg.roles.workbench));
+            let sub = rel_norm.strip_prefix(&prefix)?;
+            if sub.contains('/') {
+                return None;
+            }
+            let stem = strip_md_ext(sub);
+            let (day, slug) = split_iso_date_prefix(stem)?;
+            Some(format!("{kind}-{}-{slug}", day.replace('-', "")))
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn infer_meta_from_path(
+    rel: &str,
+    role: Option<&str>,
+    cfg: &crate::config::VaultConfig,
+    meta: &mut DocMeta,
+) {
+    let rel_norm = norm_rel(rel);
+    let inferred_kind: Option<&str> = match role {
+        Some("me") => {
+            let prefix = format!("{}/", norm_rel(&cfg.roles.me));
+            rel_norm.strip_prefix(&prefix).map(|sub| {
+                if sub == "CORE.md" { "core" } else { "taste" }
+            })
+        }
+        Some("env") => Some("capability"),
+        Some("craft") => Some("craft"),
+        Some("projects") => {
+            let prefix = format!("{}/", norm_rel(&cfg.roles.projects));
+            rel_norm.strip_prefix(&prefix).and_then(|sub| {
+                sub.split_once('/').map(|(_, rest)| {
+                    if rest == "README.md" { "project" } else { "note" }
+                })
+            })
+        }
+        Some("atoms") => Some("atom"),
+        Some("workbench") => {
+            let wb = norm_rel(&cfg.roles.workbench);
+            if rel_norm.starts_with(&format!("{wb}/drafts/")) {
+                Some("draft")
+            } else if rel_norm.starts_with(&format!("{wb}/briefs/")) {
+                Some("brief")
+            } else {
+                None
+            }
+        }
+        _ => None,
+    };
+
+    if meta.kind.is_none() {
+        if let Some(k) = inferred_kind {
+            meta.kind = Some(k.to_string());
+        }
+    }
+
+    let eff_kind = meta.kind.as_deref().unwrap_or("");
+    match eff_kind {
+        "project" => {
+            if meta.doc_type.is_none() {
+                meta.doc_type = Some("repo".to_string());
+            }
+            if meta.status.is_none() {
+                meta.status = Some("active".to_string());
+            }
+        }
+        "atom" => {
+            if meta.scope.is_none() {
+                meta.scope = Some("global".to_string());
+            }
+            let prefix = format!("{}/", norm_rel(&cfg.roles.atoms));
+            if let Some(sub) = rel_norm.strip_prefix(&prefix) {
+                if !sub.contains('/') {
+                    let stem = strip_md_ext(sub);
+                    if let Some((day, rest)) = split_iso_date_prefix(stem) {
+                        if let Some((cat, _)) = rest.split_once('-') {
+                            if frontmatter::ALLOWED_CATEGORIES.contains(&cat) {
+                                if meta.created.is_none() {
+                                    meta.created = Some(day.to_string());
+                                }
+                                if meta.category.is_none() {
+                                    meta.category = Some(cat.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        "draft" | "brief" => {
+            if meta.status.is_none() {
+                meta.status = Some(if eff_kind == "draft" { "draft" } else { "pending-review" }.to_string());
+            }
+            let subdir = if eff_kind == "draft" { "drafts" } else { "briefs" };
+            let prefix = format!("{}/{subdir}/", norm_rel(&cfg.roles.workbench));
+            if let Some(sub) = rel_norm.strip_prefix(&prefix) {
+                if !sub.contains('/') {
+                    let stem = strip_md_ext(sub);
+                    if let Some((day, _)) = split_iso_date_prefix(stem) {
+                        if meta.created.is_none() {
+                            meta.created = Some(day.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+
+    if meta.id.is_none() {
+        if let Some(id) = path_inferred_id(&rel_norm, cfg, eff_kind) {
+            meta.id = Some(id);
+        }
+    }
+}
+
+pub(crate) fn detect_role(rel: &str, cfg: &VaultConfig) -> Option<String> {
     // Check more specific roles (atoms/captures) before broader prefixes.
     let mut entries = cfg.roles.entries().to_vec();
     entries.sort_by(|a, b| b.1.len().cmp(&a.1.len()));
@@ -470,15 +694,18 @@ fn walk_dir(
             }
             let role = detect_role(&rel, cfg);
             match frontmatter::parse(&content, cfg.budgets.frontmatter_lines) {
-                Ok((meta, body_start)) => docs.push(VaultDoc {
-                    rel_path: rel,
-                    abs_path: path,
-                    role,
-                    lines,
-                    body_start,
-                    meta,
-                    frontmatter_error: None,
-                }),
+                Ok((mut meta, body_start)) => {
+                    infer_meta_from_path(&rel, role.as_deref(), cfg, &mut meta);
+                    docs.push(VaultDoc {
+                        rel_path: rel,
+                        abs_path: path,
+                        role,
+                        lines,
+                        body_start,
+                        meta,
+                        frontmatter_error: None,
+                    });
+                }
                 Err(err) => docs.push(VaultDoc {
                     rel_path: rel,
                     abs_path: path,

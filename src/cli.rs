@@ -39,7 +39,7 @@ impl Args {
             let positional = match self.command.as_str() {
                 "bind" => " <slug>",
                 "merge" => " <target-id>",
-                "new" => " <core|taste|capability|craft|draft|brief> <slug>",
+                "new" => " <core|taste|capability|craft|note|draft|brief> <slug>",
                 _ => "",
             };
             println!("Usage: engram {}{} [options]", self.command, positional);
@@ -69,9 +69,9 @@ impl Args {
                 println!("  {name}{value}{repeat}");
             }
             if self.command == "new" {
-                println!("Paths: core -> 10-me/CORE.md | taste <slug> -> 10-me/taste-<slug>.md | capability <slug> -> 20-env/<slug>.md | craft <slug> -> 30-craft/<slug>.md");
+                println!("Paths: core -> 10-me/CORE.md | taste <slug|domain/slug> -> 10-me/... | capability <slug|domain/slug> -> 20-env/... | craft <slug|domain/slug> -> 30-craft/... | note <proj/topic> -> 40-projects/<proj>/<topic>.md");
             } else if self.command == "bind" {
-                println!("Note: --update --summary refreshes frontmatter summary only (existing custom prose below # <slug> is preserved).");
+                println!("Note: --update --summary refreshes frontmatter summary (and updates the matching default summary line right below # <slug>; custom prose is preserved).");
             } else if self.command == "doctor" {
                 println!("Note: PROBE_OK reflects only the exit code of the configured probe command.");
             }
@@ -165,7 +165,7 @@ impl Args {
             "bind" if args.slug.is_empty() => return Err("bind requires a slug".into()),
             "merge" if args.slug.is_empty() => return Err("merge requires a target ID".into()),
             "new" if args.new_kind.is_empty() || args.slug.is_empty() => {
-                return Err("new requires <kind> <slug> (kinds: core, taste, capability, craft, draft, brief)".into())
+                return Err("new requires <kind> <slug> (kinds: core, taste, capability, craft, note, draft, brief)".into())
             }
             _ => &[],
         };
@@ -226,10 +226,17 @@ impl Args {
             }
         }
         if args.command == "new" {
-            if !matches!(args.new_kind.as_str(), "core" | "taste" | "capability" | "craft" | "draft" | "brief") {
-                return Err(format!("invalid kind '{}' (expected: core, taste, capability, craft, draft, brief)", args.new_kind));
+            if !matches!(args.new_kind.as_str(), "core" | "taste" | "capability" | "craft" | "note" | "draft" | "brief") {
+                return Err(format!("invalid kind '{}' (expected: core, taste, capability, craft, note, draft, brief)", args.new_kind));
             }
-            crate::capture::validate_slug(&args.slug)?;
+            if matches!(args.new_kind.as_str(), "taste" | "capability" | "craft" | "note") {
+                crate::capture::validate_nested_slug(&args.slug)?;
+                if args.new_kind == "note" && !args.slug.contains('/') {
+                    return Err("new note requires <project-slug>/<topic>".into());
+                }
+            } else {
+                crate::capture::validate_slug(&args.slug)?;
+            }
             let prefix = match args.new_kind.as_str() {
                 "taste" => Some("taste-"),
                 "capability" => Some("cap-"),
@@ -237,9 +244,11 @@ impl Args {
                 _ => None,
             };
             if let Some(p) = prefix {
-                if let Some(bare) = args.slug.strip_prefix(p) {
-                    crate::capture::validate_slug(bare)
-                        .map_err(|_| format!("slug '{}' is empty or invalid after stripping '{p}'", args.slug))?;
+                if !args.slug.contains('/') {
+                    if let Some(bare) = args.slug.strip_prefix(p) {
+                        crate::capture::validate_slug(bare)
+                            .map_err(|_| format!("slug '{}' is empty or invalid after stripping '{p}'", args.slug))?;
+                    }
                 }
             }
             if let Some(summary) = args.get("--summary") {

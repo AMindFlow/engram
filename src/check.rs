@@ -224,8 +224,14 @@ pub fn check_vault(cfg: &ResolvedConfig) -> Result<CheckReport> {
                 _ => cfg.vault_config.budgets.doc_lines,
             };
             if budget > 0 && doc.lines.len() > budget {
+                let split_hint = match doc.meta.kind.as_deref() {
+                    Some("core" | "taste" | "capability" | "craft" | "project" | "note") => {
+                        "; consider splitting into focused single-topic notes by facet (10-me/<topic>.md, 30-craft/<domain>/<topic>.md, or 40-projects/<slug>/<topic>.md)"
+                    }
+                    _ => "",
+                };
                 report.warnings.push(format!(
-                    "{}: {} lines exceeds soft budget ({budget})",
+                    "{}: {} lines exceeds soft budget ({budget}){split_hint}",
                     doc.rel_path,
                     doc.lines.len()
                 ));
@@ -233,7 +239,7 @@ pub fn check_vault(cfg: &ResolvedConfig) -> Result<CheckReport> {
             if !doc.meta.is_inactive() {
                 let kind = doc.meta.kind.as_deref().unwrap_or("");
                 let (meaningful, has_scaffold_comment) = inspect_body_completeness(&doc.lines, doc.body_start);
-                if matches!(kind, "core" | "taste" | "capability" | "craft") {
+                if matches!(kind, "core" | "taste" | "capability" | "craft" | "note") {
                     if meaningful == 0 {
                         report.warnings.push(format!(
                             "{}: hollow curated note (no meaningful body content beyond headings/comments)",
@@ -325,9 +331,17 @@ fn validate_meta(
         "core" => {
             require(m.summary.is_some(), "summary", report);
         }
+        "note" => {
+            require(m.summary.is_some(), "summary", report);
+            require(!m.facets.is_empty(), "facets", report);
+        }
         "taste" | "craft" | "capability" => {
             require(m.summary.is_some(), "summary", report);
-            require(!m.read_when.is_empty(), "read_when", report);
+            require(
+                !m.facets.is_empty() || !m.read_when.is_empty(),
+                "facets or read_when",
+                report,
+            );
         }
         "project" => {
             require(m.id.is_some(), "id", report);

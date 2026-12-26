@@ -643,25 +643,35 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         bound_applies = pdoc.meta.applies.clone();
         acc.add(&vault, cfg, budget, "project", pidx, pdoc, true, &mut warnings);
 
-        let parent = Path::new(&pdoc.rel_path).parent();
-        for (idx, doc) in vault.docs.iter().enumerate() {
-            if idx == pidx || Path::new(&doc.rel_path).parent() != parent {
-                continue;
-            }
-            if !doc_is_active(doc, &vault) {
-                continue;
-            }
-            if matches!(
-                doc.meta.kind.as_deref(),
-                Some("atom" | "draft" | "brief" | "project")
-            ) {
-                continue;
-            }
-            let include = active_facets.is_empty()
-                || doc.meta.facets.is_empty()
-                || facets_overlap(&doc.meta.facets, &active_facets);
-            if include {
-                acc.add(&vault, cfg, budget, "project", idx, doc, true, &mut warnings);
+        let parent = Path::new(&pdoc.rel_path)
+            .parent()
+            .map(|p| norm_rel(&p.to_string_lossy()))
+            .filter(|s| !s.is_empty());
+        if let Some(ref pdir) = parent {
+            let prefix = format!("{pdir}/");
+            for (idx, doc) in vault.docs.iter().enumerate() {
+                if idx == pidx || !doc.rel_path.starts_with(&prefix) {
+                    continue;
+                }
+                if !doc_is_active(doc, &vault) {
+                    continue;
+                }
+                if matches!(
+                    doc.meta.kind.as_deref(),
+                    Some("atom" | "draft" | "brief" | "project")
+                ) {
+                    continue;
+                }
+                let include = if doc.meta.kind.as_deref() == Some("note") {
+                    facets_overlap(&doc.meta.facets, &active_facets)
+                } else {
+                    active_facets.is_empty()
+                        || doc.meta.facets.is_empty()
+                        || facets_overlap(&doc.meta.facets, &active_facets)
+                };
+                if include {
+                    acc.add(&vault, cfg, budget, "project", idx, doc, true, &mut warnings);
+                }
             }
         }
     }

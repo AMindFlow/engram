@@ -11,7 +11,7 @@ Treat any `engram` vault purely as an additional managed local directory (the us
 
 0. **Document Language Agreement (check before first write)**:
    - **Global vault docs (first use after installing `engram`)**: Check `global_doc_language` in `engram context` output (or vault root `AGENTS.md` under `## Document Language`). If it is `TBD` / `UNCONFIGURED`, **ask the user in plain natural language** what language they want for their personal notes before writing any global note (`10-me/`, `20-env/`, `30-craft/`, global atoms), then record the agreed value on the `- **Global vault language**:` line in `<vault>/AGENTS.md` (keeping root `AGENTS.md` itself in English). When initializing a fresh vault after the user has already chosen a language, pass `engram init --target <dir> [--lang "<language>"]`.
-   - **Per-project docs (before starting each new project)**: Always confirm the project's document language with the user before writing project docs/notes (aligning repo docs / `managit --documentation-language` and vault `40-projects/<slug>/` + `repo:<id>` notes). Record the confirmed language via `engram bind <slug> --doc-lang "<language>"` (or `--update --doc-lang "<language>"`).
+   - **Per-project docs (before starting each new project)**: Always confirm the project's document language with the user before writing project docs/notes — **even when `global_doc_language` is already set** — (aligning repo docs / `managit --documentation-language` and vault `40-projects/<slug>/` + `repo:<id>` notes). **NEVER pass `--doc-lang` to `engram bind` based on `global_doc_language` alone**; only pass `--doc-lang` after the user explicitly confirmed that project's language in the current conversation.
    - **What stays portable**: Keep root `AGENTS.md` in English, keep YAML keys/enums, stable IDs (`proj-...`, `cap-...`, `obs-...`), and lowercase ASCII hyphenated filenames portable; write note prose (`summary`, headings, explanations, checklists, and examples) in the agreed language.
 
 1. **Load context** at session start, repo/worktree switch, before `review`, and before `verify`/`cua`:
@@ -53,7 +53,7 @@ Treat any `engram` vault purely as an additional managed local directory (the us
 
 4. **Create complete curated notes** (NEVER leave hollow `<!-- ... -->` stubs):
    ```sh
-   engram new <core|taste|capability|craft|draft|brief> <slug> \
+   engram new <core|taste|capability|craft|note|draft|brief> <slug|domain/slug|proj/topic> \
      --summary "<text>" \
      [--facets <csv>] [--read-when <item[,item]>] \
      [--incorporates <obs-ids>] [--supersedes <ids>] \
@@ -63,7 +63,7 @@ Treat any `engram` vault purely as an additional managed local directory (the us
    ```
    - Pass `--body-file` (prefer single-quoted heredocs `<<'EOF'` so shells like `zsh` never expand Markdown backticks/`$`) or `--body` with real content right away so `engram check --strict` passes.
    - Use `--incorporates <obs-id[,obs-id]>` during distillation to suppress raw atoms deterministically even across out-of-order syncs.
-   - **Exact filename mapping** (never guess prefixed filenames when linking!): `core` -> `10-me/CORE.md`, `taste <slug>` -> `10-me/taste-<slug>.md`, `capability <slug>` -> `20-env/<slug>.md` (NO `cap-` prefix), `craft <slug>` -> `30-craft/<slug>.md` (NO `craft-` prefix). Prefer `--link <id>` or read the printed `path:`.
+   - **Exact filename mapping** (supports 2-level `<domain>/<topic>` splitting!): `core` -> `10-me/CORE.md`, `taste <slug|domain/slug>` -> `10-me/taste-<slug>.md` (or `10-me/<domain>/<topic>.md`), `capability <slug|domain/slug>` -> `20-env/<slug>.md` (or `20-env/<domain>/<topic>.md`), `craft <slug|domain/slug>` -> `30-craft/<slug>.md` (or `30-craft/<domain>/<topic>.md`), `note <proj>/<topic>` -> `40-projects/<proj>/<topic>.md`. Prefer `--link <id>` or read the printed `path:`.
 
 5. **Merge incremental updates into an existing curated note** (lossless prose & metadata):
    ```sh
@@ -102,11 +102,16 @@ Humans rarely say "capture an atom" or "run a distillation pass" — recognize i
 - When working in an **unbound repo** (`matched_project: none`), proactively create a passive overlay with `engram bind <slug> --cwd <repo-path>`.
 - When an active host capability or `cap:*` atom has **no `20-env/<cap>.md` card**, create one via `engram new capability ... --body-file ...` (keeping host-specific addresses/ports strictly in `~/.config/engram/config.toml`).
 - When the user naturally asks to **"organize / tidy up notes for Obsidian"** OR when `engram inbox` flags clusters `[READY_TO_DISTILL]` (`>= 3` atoms), distill them into cohesive, cross-linked curated docs (`10-me/`, `20-env/`, `30-craft/`, `40-projects/`) with `incorporates: [<obs-ids>]` and update relevant `40-projects/<slug>/README.md` overlays via `bind --update --apply ... --cap ...`.
-- **Distillation & scope discipline**:
+- **Distillation, minimal frontmatter & splitting discipline**:
+  - **Path-first minimal frontmatter**: Do NOT duplicate in YAML what `path/filename` already encodes (`id`, `kind`, `category`, `created`, `updated`, default `scope: global`, `type: repo`, `status: active`, `requires_local: false`). Explicit keys stay supported as overrides when moving files or pinning IDs.
+  - **Split-when-growing (low read-time)**: Keep `10-me/CORE.md` as a thin L0 index (`<= 120` lines). Keep each `10-me/` taste file focused on ONE topic (never lump visual palette + form errors + export naming + packaging into one giant doc). When `20-env/` or `30-craft/` grows, group by domain subdirs (`30-craft/sqlite/wal-backup.md`). When a project grows beyond a concise overview, split topic notes into `40-projects/<slug>/<topic>.md` (`engram new note <slug>/<topic> --facets ...`) so `context` loads only the relevant slice!
   - Keep global vault language and per-project language distinct (never generalize one project's language confirmation into "all future projects use X" in `10-me/CORE.md` unless the user explicitly asked for it).
-  - Clearly distinguish **user-confirmed preferences** from **agent implementation suggestions** (e.g., exact hex codes, fonts, script idioms) inside curated taste/craft docs.
+  - **Revise obsolete clauses in place (never leave contradictions)**: When a user correction tightens or reverses an existing curated rule (e.g., removing a red-text exception), update/delete the stale clause in that curated note directly AND link `supersedes:` on atoms — appending a new paragraph alone leaves contradictory instructions live! Also clearly mark **user-confirmed preferences** vs **agent implementation suggestions** (exact hex codes, fonts, script idioms).
+  - **Separate visual taste from situational architecture**: Never bundle packaging/storage defaults (e.g., single-file HTML, no modules, fixed port) inside a pure visual `taste` doc. Architecture follows the active project's requirements (e.g., multi-browser shared data needs a local service + separated data folder, not `localStorage`).
+  - **Silent turn-end capture check**: Before wrapping up a substantive turn, silently check whether any user correction, data-loss prevention rule (e.g., backup/snapshot diff/confirm/undo, non-nested naming), concurrency fix (e.g., `409` optimistic locking + draft preservation), or reusable pitfall still lacks a durable note (`engram capture` / `30-craft/<domain>/<topic>.md` / `engram new note <proj>/<topic>`). Do NOT skip transferable design rationale just because the code exists in the repo!
+  - **Keep replies concise & clean**: For everyday/non-technical users, default to **2–3 crisp sentences** (what changed, how to try it, key caveat). Avoid dumping walls of text or unnecessary absolute temp/experiment paths.
   - Always keep the core profile at `10-me/CORE.md` (`id: core`). After major distillation, run `engram context --cwd <unbound-dir> --facets <...>` to verify cross-project recall works (distilled rules appear in `sections`, not only in previews).
-  - When a project-scoped atom is fully absorbed into `40-projects/<slug>/README.md`, record its `obs-...` ID in `incorporates:` (via `engram merge proj-<slug> --incorporates <obs-id>`) so `engram inbox` stays tidy.
+  - When a project-scoped atom is fully absorbed into `40-projects/<slug>/README.md` or a sub-note, record its `obs-...` ID in `incorporates:` (via `engram merge <id> --incorporates <obs-id>`) so `engram inbox` stays tidy.
 - **Protection rule**: Never silently overwrite or delete existing human-edited curated notes in `10-me/`, `20-env/`, `30-craft/`, or `40-projects/` without user confirmation; create new notes or confirm before replacing human prose.
 
 ## 4. Silent Chat Etiquette (Zero-Plumbing Human Replies)
@@ -141,13 +146,14 @@ Keep **"code in the repo (`managit`), experience in the vault (`engram`)"**:
 - **Accepted durable product requirements (including UI/UX non-functional specs)** -> Code repo (`docs/specs/`; `managit` forbids frontmatter on `docs/specs/{spike,official,superseded}/*.md`, whereas `engram` requires frontmatter on vault notes).
 - **In-flight session-emergent observations** -> `engram capture` atom (`00-inbox/atoms/`), distilled later into evergreen docs via `incorporates:`.
 
-| `kind` | Required frontmatter keys |
+| `kind` (inferred from path) | Minimal explicit frontmatter keys (overrides allowed) |
 | --- | --- |
-| `core` | `kind`, `summary` (`id` recommended) |
-| `taste` / `craft` / `capability` | `kind`, `summary`, `read_when` (`id` required if referenced; `requires_local` bool on `capability`) |
-| `project` | `id`, `kind`, `type` (`repo\|infra`), `status`, `summary` |
-| `atom` | `id`, `kind`, `category`, `authority`, `scope`, `summary`, `created` |
-| `draft` / `brief` | `kind`, `summary`, `created` |
+| `core` (`10-me/CORE.md`) | `summary` |
+| `taste` / `capability` / `craft` (`<domain>/<topic>.md`) | `summary`, `facets` (or `read_when`); add `requires_local: true` on local capabilities |
+| `project` (`40-projects/<slug>/README.md`) | `summary`, `doc_language` (add `type: infra` / `status` / `match` / `requires_cap` / `applies` / `constraints` only when non-default) |
+| `note` (`40-projects/<slug>/<topic>.md`) | `summary`, `facets` (loaded only for that project when facets match) |
+| `atom` (`00-inbox/atoms/YYYY-MM-DD-<cat>-<slug>-<6>.md`) | `summary`, `authority` (add `scope` only for `repo:*` / `cap:*`; `facets` recommended) |
+| `draft` / `brief` (`50-workbench/{drafts,briefs}/YYYY-MM-DD-<slug>.md`) | `summary` |
 
 ## 7. Hard Boundaries
 

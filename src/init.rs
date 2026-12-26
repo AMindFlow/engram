@@ -52,8 +52,8 @@ This directory is a local personal knowledge vault managed by `engram`. Users ma
 - Load context: `engram context [--cwd <repo-path> | --project <slug|id>] --facets <ui,review,verify,cua,code,...> [--require <obs-id>] [--probe] [--strict-caps]`
 - Capture observation (human-readable slug + links): `engram capture --category <feedback|taste|pitfall|env|decision> --authority <user-confirmed|agent-inferred> --scope <global|repo:<id>|cap:<id>> --slug <short-ascii-slug> --summary "<one-liner>" --facets <csv> [--link <id[,id]>] [--body-file <path> | --body "<structured markdown>"]`
 - Inspect distillation backlog: `engram inbox [--format text|json]`
-- Create complete curated note (never leave hollow `<!-- ... -->` stubs; prefer `--body-file` with `<<'EOF'` to avoid shell backtick expansion): `engram new <core|taste|capability|craft|draft|brief> <slug> [--summary "..."] [--facets <csv>] [--incorporates <obs-ids>] [--link <id[,id]>] [--requires-local] [--body-file <path> | --body "..."]`
-  - Exact filenames: `core` -> `10-me/CORE.md`, `taste <slug>` -> `10-me/taste-<slug>.md`, `capability <slug>` -> `20-env/<slug>.md` (no `cap-` prefix), `craft <slug>` -> `30-craft/<slug>.md` (no `craft-` prefix).
+- Create complete curated note (supports 2-level `<domain>/<topic>` splitting; never leave hollow stubs): `engram new <core|taste|capability|craft|note|draft|brief> <slug|domain/slug|proj/topic> [--summary "..."] [--facets <csv>] [--incorporates <obs-ids>] [--link <id[,id]>] [--requires-local] [--body-file <path> | --body "..."]`
+  - Exact paths: `core` -> `10-me/CORE.md`, `taste` -> `10-me/taste-<slug>.md` or `10-me/<domain>/<topic>.md`, `capability` -> `20-env/...`, `craft` -> `30-craft/...`, `note <proj>/<topic>` -> `40-projects/<proj>/<topic>.md`.
 - Incrementally merge new notes/atoms into an existing curated note (lossless prose & metadata): `engram merge <target-id> [--facets <csv>] [--incorporates <obs-ids>] [--link <id[,id]>] [--append-file <path> | --append "<md>"]`
 - Bind/update repo or infra overlay passively: `engram bind <slug> [--cwd <repo-path>] [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"] [--doc-lang "<language>"] [--notes "..."] [--update]`
 - Validate vault & local capabilities: `engram check --strict` and `engram doctor [--probe] [--strict-caps]`
@@ -63,7 +63,7 @@ This directory is a local personal knowledge vault managed by `engram`. Users ma
 Write every note for a human opening Obsidian 3 months later:
 - Always include context/why, concrete rules or commands, numbered troubleshooting checklists, and real before/after examples — never 1-sentence machine crumbs or unfilled `<!-- ... -->` placeholders.
 - Link related notes via standard relative Markdown links (`[label](../path/file.md)`) or `--link <id>` so Obsidian Graph View stays connected.
-- **Zero-plumbing & silent human replies**: Routine note updates are **silent by default** — NEVER append repetitive "I saved that to your notes" chatter after normal turns, and NEVER mention `engram` CLI subcommands, receipt fields (`budget`, `conflicts`, `UNCONFIGURED`, `doc_language`), soft internal jargon (`frontmatter`, `read trigger`, `"N Markdown files"`), or raw `obs-...` / `engram-ref:` IDs. Match the user's register (for everyday/non-technical users, stick to what changed and how to try it). Only mention notes when confirming global/project document language, resolving a conflict, or answering direct questions about notes.
+- **Zero-plumbing & silent human replies**: Routine note updates are **silent by default** — NEVER append repetitive "I saved that to your notes" chatter after normal turns, and NEVER mention `engram` CLI subcommands, receipt fields (`budget`, `conflicts`, `UNCONFIGURED`, `doc_language`), soft internal jargon (`frontmatter`, `read trigger`, `"N Markdown files"`), or raw `obs-...` / `engram-ref:` IDs. Match the user's register (for everyday/non-technical users, lead concisely in 2–3 sentences with what changed, how to try it, and any caveat). Only mention notes when confirming global/project document language (never stamp `--doc-lang` without user confirmation), resolving a conflict, or answering direct questions about notes. When a user correction supersedes an older curated clause, revise the obsolete clause in place rather than leaving contradictory rules side by side.
 
 ## What Must Be Recorded
 
@@ -89,7 +89,7 @@ Record concise notes immediately (via `engram capture`) whenever any of these oc
 ## Format Conventions
 
 - Lowercase ASCII names with hyphens (exception: `10-me/CORE.md` L0 anchor); standard relative Markdown links (`[label](../path/file.md)`).
-- Machine-bound notes carry a stable frontmatter `id:` so moving files never breaks bindings.
+- **Path-first minimal frontmatter & splitting**: Do not repeat in YAML what `path/filename` already encodes (`id`, `kind`, `category`, `created`, default `scope: global`/`type: repo`/`status: active`). Explicit `id:` stays supported when moving or pinning files. Keep each doc single-topic and split growing areas into `10-me/<topic>.md`, `20-env/<domain>/<topic>.md`, `30-craft/<domain>/<topic>.md`, or `40-projects/<slug>/<topic>.md`.
 "#;
 
 const OBSIDIAN_APP_JSON: &str = r#"{

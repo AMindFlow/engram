@@ -1,6 +1,6 @@
 use crate::{
     capture::{
-        date, encode_md_destination, escape_md_label, list, validate_slug, validate_text,
+        encode_md_destination, escape_md_label, list, validate_slug, validate_text,
         validate_text_field, write_doc,
     },
     cli::Args,
@@ -10,7 +10,7 @@ use crate::{
     vault::{rel_markdown_path, Vault},
     Result,
 };
-use std::{fs, path::Path, time::SystemTime};
+use std::{fs, path::Path};
 
 const BINDINGS_START: &str = "<!-- engram:bindings:start -->";
 const BINDINGS_END: &str = "<!-- engram:bindings:end -->";
@@ -210,6 +210,7 @@ fn build_hub_body(slug: &str, summary: &str, block: &str, notes: Option<&str>, i
 
 fn update_body_preserving_prose(
     slug: &str,
+    old_summary: Option<&str>,
     summary: &str,
     old_body: &str,
     block: &str,
@@ -221,7 +222,31 @@ fn update_body_preserving_prose(
         return Ok(build_hub_body(slug, summary, block, notes, is_zh));
     }
     let trimmed = old_body.trim_end();
-    let lines: Vec<&str> = trimmed.split('\n').collect();
+    let lines_owned: Vec<String> = if let Some(prev) = old_summary.filter(|p| *p != summary) {
+        let mut heading_seen = false;
+        let mut replaced = false;
+        trimmed
+            .split('\n')
+            .map(|line| {
+                if !replaced && line.trim() == default_heading {
+                    heading_seen = true;
+                    line.to_string()
+                } else if heading_seen && !replaced && !line.trim().is_empty() {
+                    replaced = true;
+                    if line.trim() == prev.trim() {
+                        summary.to_string()
+                    } else {
+                        line.to_string()
+                    }
+                } else {
+                    line.to_string()
+                }
+            })
+            .collect()
+    } else {
+        trimmed.split('\n').map(str::to_string).collect()
+    };
+    let lines: Vec<&str> = lines_owned.iter().map(String::as_str).collect();
     let mut out = if let Some((start_line, end_line)) = find_standalone_marker_pair(&lines)? {
         let before = lines[..start_line].join("\n");
         let after = lines[end_line + 1..].join("\n");
@@ -243,7 +268,8 @@ fn update_body_preserving_prose(
         }
         format!("\n{}\n", merged.trim_matches('\n'))
     } else {
-        let mut s = format!("\n{}\n", trimmed.trim_start_matches('\n'));
+        let rebuilt = lines.join("\n");
+        let mut s = format!("\n{}\n", rebuilt.trim_start_matches('\n'));
         if !block.is_empty() {
             s.push_str(&format!("\n{block}\n"));
         }
@@ -368,12 +394,15 @@ pub(crate) fn run(args: &Args, config: &ResolvedConfig) -> Result<u8> {
         ));
     }
 
+    let rel_str = rel.to_string_lossy().replace('\\', "/");
     let abs = config.vault_root.join(&rel);
     let existing: Option<(DocMeta, String)> = if exists {
         let raw = fs::read_to_string(&abs)
             .map_err(|e| format!("failed to read existing overlay '{}': {e}", rel.display()))?;
         match parse(&raw, config.vault_config.budgets.frontmatter_lines) {
-            Ok((meta, body_start)) => {
+            Ok((mut meta, body_start)) => {
+                let role = crate::vault::detect_role(&rel_str, &config.vault_config);
+                crate::vault::infer_meta_from_path(&rel_str, role.as_deref(), &config.vault_config, &mut meta);
                 let lines: Vec<&str> = raw.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).collect();
                 let body = if body_start < lines.len() {
                     lines[body_start..].join("\n")
@@ -466,7 +495,6 @@ pub(crate) fn run(args: &Args, config: &ResolvedConfig) -> Result<u8> {
     }
 
     let vault = Vault::load(&config.vault_root, &config.vault_config)?;
-    let rel_str = rel.to_string_lossy().replace('\\', "/");
 
     let is_zh = is_chinese_lang(doc_language.as_deref());
     let (caps, applies, constraints, body) = if update {
@@ -475,7 +503,15 @@ pub(crate) fn run(args: &Args, config: &ResolvedConfig) -> Result<u8> {
         let applies = merge_unique(&old_meta.applies, &new_applies);
         let constraints = merge_unique(&old_meta.constraints, new_constraints);
         let block = render_bindings_block(&vault, &rel_str, &caps, &applies, &constraints, is_zh)?;
-        let body = update_body_preserving_prose(&args.slug, summary, old_body, &block, notes.as_deref(), is_zh)?;
+        let body = update_body_preserving_prose(
+            &args.slug,
+            old_meta.summary.as_deref(),
+            summary,
+            old_body,
+            &block,
+            notes.as_deref(),
+            is_zh,
+        )?;
         (caps, applies, constraints, body)
     } else {
         if force {
@@ -512,35 +548,50 @@ pub(crate) fn run(args: &Args, config: &ResolvedConfig) -> Result<u8> {
         }
     }
 
-    let updated = date(SystemTime::now())?;
+    let inferred_id = crate::vault::path_inferred_id(&rel_str, &config.vault_config, "project");
     let mut fm = vec![
         "---".to_string(),
-        format!("id: {id}"),
-        "kind: project".to_string(),
-        format!("type: {kind}"),
-        format!("status: {status}"),
+        format!("summary: {}", quote_yaml_scalar(summary)),
     ];
+    if inferred_id.as_deref() != Some(id.as_str()) {
+        fm.push(format!("id: {id}"));
+    }
+    if kind != "repo" {
+        fm.push(format!("type: {kind}"));
+    }
+    if status != "active" {
+        fm.push(format!("status: {status}"));
+    }
     if let Some(ref dl) = doc_language {
         fm.push(format!("doc_language: {}", quote_yaml_scalar(dl)));
     }
-    fm.extend([
-        format!("match: {}", list(&rules)),
-        format!("requires_cap: {}", list(&caps)),
-        format!("applies: {}", list(&applies)),
-        format!("constraints: {}", list(&constraints)),
-        format!("summary: {}", quote_yaml_scalar(summary)),
-    ]);
+    if !rules.is_empty() {
+        fm.push(format!("match: {}", list(&rules)));
+    }
+    if !caps.is_empty() {
+        fm.push(format!("requires_cap: {}", list(&caps)));
+    }
+    if !applies.is_empty() {
+        fm.push(format!("applies: {}", list(&applies)));
+    }
+    if !constraints.is_empty() {
+        fm.push(format!("constraints: {}", list(&constraints)));
+    }
     if update {
         if let Some((ref old_meta, _)) = existing {
             render_preserved_fields(old_meta, &mut fm);
         }
     }
-    fm.push(format!("updated: {updated}"));
     fm.push("---".to_string());
 
     let content = format!("{}\n{body}", fm.join("\n"));
-    let (meta, _) = parse(&content, config.vault_config.budgets.frontmatter_lines)?;
+    let (mut meta, _) = parse(&content, config.vault_config.budgets.frontmatter_lines)?;
+    let role = crate::vault::detect_role(&rel_str, &config.vault_config);
+    crate::vault::infer_meta_from_path(&rel_str, role.as_deref(), &config.vault_config, &mut meta);
     if meta.id.as_deref() != Some(&id)
+        || meta.kind.as_deref() != Some("project")
+        || meta.doc_type.as_deref() != Some(kind)
+        || meta.status.as_deref() != Some(status)
         || meta.doc_language != doc_language
         || meta.match_rules != rules
         || meta.requires_cap != caps

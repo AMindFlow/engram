@@ -283,7 +283,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
     }
     if !matches!(
         doc.kind(),
-        "core" | "taste" | "capability" | "craft" | "project" | "draft" | "brief"
+        "core" | "taste" | "capability" | "craft" | "project" | "note" | "draft" | "brief"
     ) {
         return Err(format!(
             "merge target '{target_id}' has unsupported kind '{}' (expected a curated note, not atom)",
@@ -297,7 +297,9 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
     }
     let raw = fs::read_to_string(cfg.vault_root.join(rel_path))
         .map_err(|e| format!("failed to read '{}': {e}", doc.rel_path))?;
-    let (meta, body_start) = parse(&raw, cfg.vault_config.budgets.frontmatter_lines)?;
+    let (mut meta, body_start) = parse(&raw, cfg.vault_config.budgets.frontmatter_lines)?;
+    let role = crate::vault::detect_role(&doc.rel_path, &cfg.vault_config);
+    crate::vault::infer_meta_from_path(&doc.rel_path, role.as_deref(), &cfg.vault_config, &mut meta);
     let raw_lines: Vec<&str> = raw.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).collect();
     let old_body = if body_start < raw_lines.len() {
         raw_lines[body_start..].join("\n")
@@ -369,7 +371,10 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
     if !add_supersedes.is_empty() {
         updates.insert("supersedes", list(&supersedes));
     }
-    updates.insert("updated", updated.clone());
+    let has_updated_key = meta.raw_keys.iter().any(|k| k == "updated");
+    if has_updated_key {
+        updates.insert("updated", updated.clone());
+    }
 
     let mut body = old_body.trim_matches('\n').to_string();
     if let Some(ref add) = append_text {
@@ -388,7 +393,8 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         format!("{header}\n\n{tail}")
     };
     validate_text_field("merged document output", &content)?;
-    let (rt, _) = parse(&content, cfg.vault_config.budgets.frontmatter_lines)?;
+    let (mut rt, _) = parse(&content, cfg.vault_config.budgets.frontmatter_lines)?;
+    crate::vault::infer_meta_from_path(&doc.rel_path, role.as_deref(), &cfg.vault_config, &mut rt);
     if rt.id != meta.id
         || rt.kind != meta.kind
         || rt.created != meta.created
@@ -408,7 +414,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         || rt.supersedes != supersedes
         || rt.facets != facets
         || rt.read_when != read_when
-        || rt.updated.as_deref() != Some(updated.as_str())
+        || (has_updated_key && rt.updated.as_deref() != Some(updated.as_str()))
     {
         return Err("merged frontmatter round-trip failed".into());
     }

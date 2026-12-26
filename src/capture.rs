@@ -261,6 +261,20 @@ pub(crate) fn validate_slug(slug:&str) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn validate_nested_slug(slug: &str) -> Result<()> {
+    let parts: Vec<&str> = slug.split('/').collect();
+    if parts.is_empty() || parts.len() > 2 {
+        return Err("expected <slug> or <domain>/<slug> (at most 2 ASCII path segments)".into());
+    }
+    for part in parts {
+        if part == ".." || part == "." {
+            return Err("path traversal segment is not allowed in slug".into());
+        }
+        validate_slug(part)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn validate_text_field(field:&str, s:&str) -> Result<()> {
     if find_secret(s) {return Err(format!("potential secret detected in {field}"));}
     if has_home_path(s) {return Err(format!("hardcoded user home path detected in {field}"));}
@@ -483,7 +497,10 @@ pub(crate) fn run(args:&Args,config:&ResolvedConfig) -> Result<u8> {
     };
     append_related_section(&mut rendered_body, &related);
 
-    let mut text = format!("---\nid: {id}\nkind: atom\ncategory: {category}\nauthority: {authority}\nscope: {}\nsummary: {}\ncreated: {day}\n",quote_yaml_scalar(scope),quote_yaml_scalar(summary));
+    let mut text = format!("---\nsummary: {}\nauthority: {authority}\n", quote_yaml_scalar(summary));
+    if scope != "global" {
+        text.push_str(&format!("scope: {}\n", quote_yaml_scalar(scope)));
+    }
     for (key,flag) in [("source","--source"),("visual_ref","--visual-ref")] {
         if let Some(value) = args.get(flag) {text.push_str(&format!("{key}: {}\n",quote_yaml_scalar(value)));}
     }
@@ -495,8 +512,13 @@ pub(crate) fn run(args:&Args,config:&ResolvedConfig) -> Result<u8> {
     validate_text_field("generated atom output", &text)?;
     let budgets = &config.vault_config.budgets;
     if text.lines().count()>budgets.atom_lines {return Err(format!("atom exceeds {} lines",budgets.atom_lines));}
-    let (meta,_) = parse(&text,budgets.frontmatter_lines)?;
+    let (mut meta,_) = parse(&text,budgets.frontmatter_lines)?;
+    let role = crate::vault::detect_role(&path_rel, &config.vault_config);
+    crate::vault::infer_meta_from_path(&path_rel, role.as_deref(), &config.vault_config, &mut meta);
     if meta.id.as_deref()!=Some(&id)
+        || meta.kind.as_deref()!=Some("atom")
+        || meta.category.as_deref()!=Some(category)
+        || meta.created.as_deref()!=Some(day.as_str())
         || meta.summary.as_deref()!=Some(summary)
         || meta.scope.as_deref()!=Some(scope)
         || meta.source.as_deref()!=args.get("--source")

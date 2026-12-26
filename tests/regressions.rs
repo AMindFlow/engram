@@ -606,7 +606,9 @@ fn opt_pass_2_budget_conflicts_dedup_suppression_comments_and_doctor_strict() {
     let local_md = fs::read_to_string(vault.join("20-env/localbox.md")).unwrap();
     assert!(local_md.contains("Local Binding Contract"), "{local_md}");
     let brief_entry = fs::read_dir(vault.join("50-workbench/briefs")).unwrap().next().unwrap().unwrap();
-    assert!(fs::read_to_string(brief_entry.path()).unwrap().contains("status: pending-review"));
+    let brief_txt = fs::read_to_string(brief_entry.path()).unwrap();
+    assert!(!brief_txt.contains("status: pending-review"), "default status should be inferred: {brief_txt}");
+    assert!(!brief_txt.contains("kind: brief"), "kind should be inferred from path: {brief_txt}");
 
     assert!(f
         .cli()
@@ -913,8 +915,8 @@ fn opt_pass_3_project_flag_bind_update_check_placeholder_and_doctor_portable() {
     assert!(String::from_utf8_lossy(&chk_strict.stdout).contains("tiny placeholder (1x1 px)"), "{chk_strict:?}");
 
     // `--update` preserves status/incorporates/id, `--force` replaces malformed overlay, and `proj-` slug lookup works cleanly.
-    let mut upd_src = fs::read_to_string(&readme_path).unwrap();
-    upd_src = upd_src.replace("status: active", "status: paused").replace("updated:", "incorporates: [obs-old-1]\nupdated:");
+    let upd_src = fs::read_to_string(&readme_path).unwrap();
+    let upd_src = upd_src.replacen("---\n", "---\nstatus: paused\nincorporates: [obs-old-1]\n", 1);
     fs::write(&readme_path, upd_src).unwrap();
     assert!(f.cli().args(["bind", "homelab", "--update", "--vault", vault.to_str().unwrap()]).output().unwrap().status.success());
     let preserved = fs::read_to_string(&readme_path).unwrap();
@@ -1592,7 +1594,13 @@ fn opt_pass_8_distillation_recall_core_canonical_and_bind_i18n() {
     assert!(vault.join("10-me/CORE.md").is_file());
     assert!(!vault.join("10-me/profile.md").exists());
     let core_txt = fs::read_to_string(vault.join("10-me/CORE.md")).unwrap();
-    assert!(core_txt.contains("id: core\n"), "{core_txt}");
+    assert!(!core_txt.contains("id: core\n"), "canonical id should be inferred: {core_txt}");
+    assert!(!core_txt.contains("kind: core\n"), "canonical kind should be inferred: {core_txt}");
+    let core_ctx: Value = serde_json::from_slice(
+        &f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--format=json"]).output().unwrap().stdout,
+    )
+    .unwrap();
+    assert!(core_ctx["loaded_ids"].to_string().contains("\"core\""), "{core_ctx}");
 
     // Non-canonical and duplicate active core trigger check warnings.
     fs::write(vault.join("10-me/extra-core.md"), "---\nid: core-extra\nkind: core\nsummary: 额外核心\n---\n内容。\n").unwrap();
@@ -1678,4 +1686,124 @@ fn opt_pass_8_distillation_recall_core_canonical_and_bind_i18n() {
     assert_eq!(b2.status.code(), Some(0), "{b2:?}");
     let b2txt = fs::read_to_string(vault.join("40-projects/zh-en-name/README.md")).unwrap();
     assert!(b2txt.contains("## 项目约束"), "{b2txt}");
+}
+
+#[test]
+fn opt_pass_9_minimal_frontmatter_and_split_docs() {
+    let f = TempFixture::new();
+    let vault = f.0.join("vault");
+    let cfg = f.0.join("cfg.toml");
+    let repo_a = f.0.join("app-a");
+    let repo_b = f.0.join("app-b");
+    fs::create_dir_all(&repo_a).unwrap();
+    fs::create_dir_all(&repo_b).unwrap();
+    assert!(f.cli().args(["init", "--target", vault.to_str().unwrap(), "--lang", "中文"]).output().unwrap().status.success());
+    fs::write(&cfg, format!("host = \"h9\"\ndefault_vault = {:?}\n", vault.to_str().unwrap())).unwrap();
+
+    // 1. Minimal capture & new frontmatter omits path-encoded keys; legacy explicit frontmatter still works.
+    let cap = f.cli().args([
+        "capture", "--config", cfg.to_str().unwrap(),
+        "--category=pitfall", "--authority=user-confirmed", "--scope=global",
+        "--slug", "wal-lock", "--facets", "sqlite",
+        "--summary", "SQLite WAL lock requires busy_timeout",
+        "--body", "Symptom: database is locked. Fix: set PRAGMA busy_timeout=5000.",
+    ]).output().unwrap();
+    assert_eq!(cap.status.code(), Some(0), "{cap:?}");
+    let cap_out = String::from_utf8_lossy(&cap.stdout);
+    let obs_id = cap_out.lines().find_map(|l| l.strip_prefix("engram-ref: ")).unwrap().trim().to_string();
+    let obs_path = cap_out.lines().find_map(|l| l.strip_prefix("path: ")).unwrap().trim().to_string();
+    let obs_txt = fs::read_to_string(vault.join(&obs_path)).unwrap();
+    assert!(!obs_txt.contains("kind: atom") && !obs_txt.contains("category: pitfall") && !obs_txt.contains("scope: global") && !obs_txt.contains(&format!("id: {obs_id}")), "{obs_txt}");
+
+    // Nested 2-level topic paths work cleanly; 3 segments or traversal fail with exit 2.
+    assert_eq!(f.cli().args(["new", "craft", "a/b/c", "--config", cfg.to_str().unwrap(), "--summary", "Too deep"]).output().unwrap().status.code(), Some(2));
+    assert_eq!(f.cli().args(["new", "craft", "../escape", "--config", cfg.to_str().unwrap(), "--summary", "Escape"]).output().unwrap().status.code(), Some(2));
+    assert_eq!(f.cli().args(["new", "note", "flat", "--config", cfg.to_str().unwrap(), "--summary", "Missing proj"]).output().unwrap().status.code(), Some(2));
+    assert_eq!(f.cli().args(["new", "note", "app-a/README", "--config", cfg.to_str().unwrap(), "--summary", "Bad topic"]).output().unwrap().status.code(), Some(1));
+
+    let nc = f.cli().args([
+        "new", "craft", "sqlite/wal-backup", "--config", cfg.to_str().unwrap(),
+        "--facets", "sqlite", "--incorporates", &obs_id,
+        "--summary", "SQLite 在线备份与锁超时",
+        "--body", "统一使用 backup API 和 busy_timeout=5000。",
+    ]).output().unwrap();
+    assert_eq!(nc.status.code(), Some(0), "{nc:?}");
+    let craft_txt = fs::read_to_string(vault.join("30-craft/sqlite/wal-backup.md")).unwrap();
+    assert!(!craft_txt.contains("id: ") && !craft_txt.contains("kind: ") && !craft_txt.contains("updated:") && !craft_txt.contains("read_when:"), "{craft_txt}");
+
+    // 2. Bind app-a and app-b, create scoped project sub-note app-a/auth.md (minimal frontmatter).
+    assert!(f.cli().args(["bind", "app-a", "--cwd", repo_a.to_str().unwrap(), "--doc-lang", "中文", "--config", cfg.to_str().unwrap(), "--summary", "项目 A"]).output().unwrap().status.success());
+    assert!(f.cli().args(["bind", "app-b", "--cwd", repo_b.to_str().unwrap(), "--doc-lang", "中文", "--config", cfg.to_str().unwrap(), "--summary", "项目 B"]).output().unwrap().status.success());
+    let nn = f.cli().args([
+        "new", "note", "app-a/auth", "--config", cfg.to_str().unwrap(),
+        "--facets", "auth", "--summary", "项目 A 登录态策略", "--body", "仅在项目 A 使用本地会话令牌。",
+    ]).output().unwrap();
+    assert_eq!(nn.status.code(), Some(0), "{nn:?}");
+    assert!(vault.join("40-projects/app-a/auth.md").is_file());
+
+    // Merge using inferred ID preserves lean frontmatter (no re-injected updated:/id:/kind:).
+    let mg = f.cli().args([
+        "merge", "note-app-a-auth", "--config", cfg.to_str().unwrap(),
+        "--append", "## 补充\n注销时清空本地缓存。",
+    ]).output().unwrap();
+    assert_eq!(mg.status.code(), Some(0), "{mg:?}");
+    let merged_txt = fs::read_to_string(vault.join("40-projects/app-a/auth.md")).unwrap();
+    assert!(!merged_txt.contains("id:") && !merged_txt.contains("kind:") && !merged_txt.contains("updated:"), "{merged_txt}");
+
+    // Scoped loading: app-a with auth loads note-app-a-auth; app-a with billing skips it; app-b with auth never leaks it.
+    let ca_auth: Value = serde_json::from_slice(
+        &f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--cwd", repo_a.to_str().unwrap(), "--facets", "auth", "--format=json"]).output().unwrap().stdout,
+    ).unwrap();
+    assert!(ca_auth["loaded_ids"].to_string().contains("note-app-a-auth"), "{ca_auth}");
+    let ca_bill: Value = serde_json::from_slice(
+        &f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--cwd", repo_a.to_str().unwrap(), "--facets", "billing", "--format=json"]).output().unwrap().stdout,
+    ).unwrap();
+    assert!(!ca_bill["loaded_ids"].to_string().contains("note-app-a-auth"), "{ca_bill}");
+    let cb_auth: Value = serde_json::from_slice(
+        &f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--cwd", repo_b.to_str().unwrap(), "--facets", "auth", "--format=json"]).output().unwrap().stdout,
+    ).unwrap();
+    assert!(!cb_auth["loaded_ids"].to_string().contains("note-app-a-auth"), "{cb_auth}");
+
+    // 3. Nested domain craft doc auto-loads when referenced by incorporates and passes check --strict.
+    let c_sq: Value = serde_json::from_slice(
+        &f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--cwd", repo_b.to_str().unwrap(), "--facets", "sqlite", "--format=json"]).output().unwrap().stdout,
+    ).unwrap();
+    assert!(c_sq["loaded_ids"].to_string().contains("craft-sqlite-wal-backup"), "{c_sq}");
+    assert_eq!(f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap().status.code(), Some(0));
+
+    // 4. Soft-budget warning emits concrete split guidance.
+    let long_body = (0..165).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
+    fs::write(vault.join("30-craft/big.md"), format!("---\nsummary: 过长文档\nfacets: [ops]\n---\n{long_body}\n")).unwrap();
+    let long_chk = f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert_eq!(long_chk.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&long_chk.stdout).contains("consider splitting into focused single-topic notes"), "{long_chk:?}");
+    fs::remove_file(vault.join("30-craft/big.md")).unwrap();
+
+    // 5. Cross-review regressions:
+    // (a) Non-ASCII filename under atoms/drafts/briefs MUST NOT panic Vault::load.
+    fs::write(
+        vault.join("00-inbox/atoms/中文观察卡片.md"),
+        "---\nid: obs-20261226-zh0001\ncategory: feedback\nauthority: user-confirmed\ncreated: 2026-12-26\nsummary: 中文文件名测试\n---\n中文文件名不应触发 UTF-8 切片崩溃。\n",
+    ).unwrap();
+    assert_eq!(f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap().status.code(), Some(0));
+
+    // (b) Flattened path ID collision rejected before write (`craft/sqlite/wal-backup.md` vs `craft/sqlite-wal-backup.md`).
+    let collide = f.cli().args([
+        "new", "craft", "sqlite-wal-backup", "--config", cfg.to_str().unwrap(),
+        "--facets", "sqlite", "--summary", "冲突测试", "--body", "不应允许写入。",
+    ]).output().unwrap();
+    assert_eq!(collide.status.code(), Some(1), "{collide:?}");
+    assert!(String::from_utf8_lossy(&collide.stderr).contains("already exists"), "{collide:?}");
+
+    // (c) Project note requires --facets and is omitted when context omits --facets.
+    assert_eq!(f.cli().args(["new", "note", "app-a/nofacet", "--config", cfg.to_str().unwrap(), "--summary", "无面标签"]).output().unwrap().status.code(), Some(1));
+    let ca_bare: Value = serde_json::from_slice(
+        &f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--cwd", repo_a.to_str().unwrap(), "--format=json"]).output().unwrap().stdout,
+    ).unwrap();
+    assert!(!ca_bare["loaded_ids"].to_string().contains("note-app-a-auth"), "{ca_bare}");
+
+    // (d) `bind --update --summary` updates matching default summary line right below # <slug> while preserving custom prose.
+    assert!(f.cli().args(["bind", "app-a", "--update", "--summary", "项目 A（已升级本地服务）", "--config", cfg.to_str().unwrap()]).output().unwrap().status.success());
+    let app_a_md = fs::read_to_string(vault.join("40-projects/app-a/README.md")).unwrap();
+    assert!(app_a_md.contains("# app-a\n\n项目 A（已升级本地服务）\n"), "{app_a_md}");
 }

@@ -98,7 +98,7 @@ pub fn count_pending_atoms(vault: &Vault) -> usize {
 pub fn build_report(cfg: &ResolvedConfig) -> Result<InboxReport> {
     let vault = Vault::load(&cfg.vault_root, &cfg.vault_config)?;
     let mut curated_counts = BTreeMap::new();
-    for k in ["core", "taste", "capability", "craft", "project", "draft", "brief"] {
+    for k in ["core", "taste", "capability", "craft", "project", "note", "draft", "brief"] {
         curated_counts.insert(k.to_string(), 0usize);
     }
     let mut inbox_pending_atoms = 0usize;
