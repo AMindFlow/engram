@@ -368,6 +368,34 @@ fn validate_meta(
         }
     }
 
+    if m.raw_keys.iter().any(|k| k == "doc_language") {
+        match m.doc_language.as_deref() {
+            None => {
+                report.errors.push(format!(
+                    "{rel}: 'doc_language' must be a single line of 1 to 64 characters"
+                ));
+            }
+            Some(lang) => {
+                let trimmed = lang.trim();
+                if trimmed.is_empty() || lang.contains(['\n', '\r']) || trimmed.chars().count() > 64 {
+                    report.errors.push(format!(
+                        "{rel}: 'doc_language' must be a single line of 1 to 64 characters"
+                    ));
+                } else if crate::init::is_doc_language_placeholder(trimmed) {
+                    report.errors.push(format!(
+                        "{rel}: 'doc_language' cannot be placeholder value '{trimmed}'"
+                    ));
+                } else if find_secret(lang) {
+                    report.errors.push(format!("{rel}: detected potential secret in doc_language"));
+                } else if has_home_path(lang) {
+                    report.warnings.push(format!(
+                        "{rel}: hardcoded user path in doc_language reduces portability"
+                    ));
+                }
+            }
+        }
+    }
+
     // Active ID resolution for requires_cap and applies.
     // incorporates and supersedes intentionally allow archived/deleted targets.
     for (field, ids) in [("requires_cap", &m.requires_cap), ("applies", &m.applies)] {
@@ -632,7 +660,7 @@ fn inspect_body_completeness(lines: &[String], body_start: usize) -> (usize, boo
                 || trimmed.as_bytes()[1] == b'#'
                 || trimmed.as_bytes()[1] == b' ')
         {
-            if trimmed.eq_ignore_ascii_case("## Related") {
+            if crate::merge::is_related_heading(trimmed) {
                 in_related_section = true;
             } else if trimmed.starts_with("## ") || trimmed.starts_with("# ") {
                 in_related_section = false;

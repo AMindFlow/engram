@@ -224,6 +224,7 @@ struct DoctorReport {
     config_exists: bool,
     vault_root: String,
     engram_toml: String,
+    global_doc_language: Option<String>,
     obsidian_warnings: Vec<String>,
     skill_installed: bool,
     check_errors: usize,
@@ -251,6 +252,9 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         .unwrap_or(false);
 
     let vault_opt = crate::vault::Vault::load(&cfg.vault_root, &cfg.vault_config).ok();
+    let global_doc_language = vault_opt
+        .as_ref()
+        .and_then(|v| crate::init::extract_global_vault_language(&v.root_files));
     let mut capabilities: Vec<CapabilityStatus> = cfg
         .capabilities
         .iter()
@@ -328,6 +332,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         config_exists: cfg.config_exists,
         vault_root: cfg.vault_root.display().to_string(),
         engram_toml: "ok".to_string(),
+        global_doc_language,
         obsidian_warnings,
         skill_installed,
         check_errors: check.errors.len(),
@@ -351,6 +356,13 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         );
         println!("vault: {}", report.vault_root);
         println!("engram.toml: {}", report.engram_toml);
+        println!(
+            "global doc language: {}",
+            report
+                .global_doc_language
+                .as_deref()
+                .unwrap_or("UNCONFIGURED (confirm with user in AGENTS.md)")
+        );
         println!(
             "skill (~/.agents/skills/engram/SKILL.md): {}",
             if report.skill_installed { "installed" } else { "not installed" }

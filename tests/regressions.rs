@@ -1382,3 +1382,196 @@ fn opt_pass_6_bind_summary_validation() {
     let chk = f.cli().args(["check", "--strict", "--vault", vault.to_str().unwrap()]).output().unwrap();
     assert_eq!(chk.status.code(), Some(0), "{chk:?}");
 }
+
+#[test]
+fn opt_pass_7_document_language_convention_and_localized_related_headings() {
+    let f = TempFixture::new();
+    let vault = f.0.join("vault-tbd");
+    let cfg = f.0.join("cfg.toml");
+    assert!(f.cli().args(["init", "--target"]).arg(&vault).output().unwrap().status.success());
+    fs::write(
+        &cfg,
+        format!("host = \"lang-host\"\ndefault_vault = {:?}\n", vault.to_str().unwrap()),
+    )
+    .unwrap();
+
+    // 1. Default init writes TBD in AGENTS.md; check --strict passes 0/0, while context/doctor flag UNCONFIGURED.
+    let agents_tbd = fs::read_to_string(vault.join("AGENTS.md")).unwrap();
+    assert!(agents_tbd.contains("## Document Language"));
+    assert!(agents_tbd.contains("- **Global vault language**: TBD"));
+    let chk = f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert_eq!(chk.status.code(), Some(0), "{chk:?}");
+    let ctx = f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--format=json"]).output().unwrap();
+    let cv: Value = serde_json::from_slice(&ctx.stdout).unwrap();
+    assert!(cv["global_doc_language"].is_null(), "{cv}");
+    assert!(cv["warnings"].to_string().contains("not yet confirmed in AGENTS.md"), "{cv}");
+    let doc = f.cli().args(["doctor", "--config", cfg.to_str().unwrap(), "--format=json"]).output().unwrap();
+    let dv: Value = serde_json::from_slice(&doc.stdout).unwrap();
+    assert!(dv["global_doc_language"].is_null(), "{dv}");
+
+    // 2. Placeholder values rejected by init --lang and bind --doc-lang (exit 2).
+    let bad_vault = f.0.join("vault-bad");
+    for bad in ["TBD", "unconfigured", "unset", "none", "line1\nline2"] {
+        let out = f.cli().args(["init", "--target", bad_vault.to_str().unwrap(), "--lang", bad]).output().unwrap();
+        assert_eq!(out.status.code(), Some(2), "expected exit 2 for --lang {bad}: {out:?}");
+    }
+    let too_long = "语".repeat(65);
+    assert_eq!(
+        f.cli().args(["init", "--target", bad_vault.to_str().unwrap(), "--lang", &too_long]).output().unwrap().status.code(),
+        Some(2)
+    );
+    assert_eq!(
+        f.cli().args(["bind", "bad-lang", "--type", "infra", "--config", cfg.to_str().unwrap(), "--doc-lang", "TBD"]).output().unwrap().status.code(),
+        Some(2)
+    );
+
+    // 3. init --lang "中文" clears UNCONFIGURED warning immediately.
+    let zh_vault = f.0.join("vault-zh");
+    let zh_cfg = f.0.join("cfg-zh.toml");
+    assert!(f.cli().args(["init", "--target", zh_vault.to_str().unwrap(), "--lang", "中文"]).output().unwrap().status.success());
+    fs::write(&zh_cfg, format!("host = \"zh-host\"\ndefault_vault = {:?}\n", zh_vault.to_str().unwrap())).unwrap();
+    let zctx: Value = serde_json::from_slice(
+        &f.cli().args(["context", "--config", zh_cfg.to_str().unwrap(), "--format=json"]).output().unwrap().stdout,
+    )
+    .unwrap();
+    assert_eq!(zctx["global_doc_language"], "中文");
+    assert!(!zctx["warnings"].to_string().contains("not yet confirmed in AGENTS.md"), "{zctx}");
+    let zdoc: Value = serde_json::from_slice(
+        &f.cli().args(["doctor", "--config", zh_cfg.to_str().unwrap(), "--format=json"]).output().unwrap().stdout,
+    )
+    .unwrap();
+    assert_eq!(zdoc["global_doc_language"], "中文");
+
+    // 4. Fenced example in AGENTS.md is ignored, while replacing TBD line takes effect.
+    let with_fence = format!("{agents_tbd}\n```md\n- **Global vault language**: French\n```\n");
+    fs::write(vault.join("AGENTS.md"), &with_fence).unwrap();
+    let fctx: Value = serde_json::from_slice(
+        &f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--format=json"]).output().unwrap().stdout,
+    )
+    .unwrap();
+    assert!(fctx["global_doc_language"].is_null(), "fenced line must be ignored: {fctx}");
+    let replaced = with_fence.replace(
+        "TBD (confirm with the user after installing engram and before writing the first global vault note, then replace TBD here with the agreed language, e.g., 中文 or English).",
+        "中文",
+    );
+    fs::write(vault.join("AGENTS.md"), replaced).unwrap();
+    let rctx: Value = serde_json::from_slice(
+        &f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--format=json"]).output().unwrap().stdout,
+    )
+    .unwrap();
+    assert_eq!(rctx["global_doc_language"], "中文");
+
+    // 5. bind without --doc-lang triggers project language warning; --doc-lang sets it; --update preserves/overrides it.
+    assert!(f.cli().args(["bind", "demo-app", "--type", "infra", "--config", cfg.to_str().unwrap(), "--summary", "Demo overlay"]).output().unwrap().status.success());
+    let pctx: Value = serde_json::from_slice(
+        &f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--project", "demo-app", "--format=json"]).output().unwrap().stdout,
+    )
+    .unwrap();
+    assert!(pctx["project_doc_language"].is_null(), "{pctx}");
+    assert!(pctx["warnings"].to_string().contains("no confirmed doc_language yet"), "{pctx}");
+
+    assert!(f.cli().args(["bind", "demo-app", "--update", "--config", cfg.to_str().unwrap(), "--doc-lang", "中文"]).output().unwrap().status.success());
+    let pctx2: Value = serde_json::from_slice(
+        &f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--project", "demo-app", "--format=json"]).output().unwrap().stdout,
+    )
+    .unwrap();
+    assert_eq!(pctx2["project_doc_language"], "中文");
+    assert!(!pctx2["warnings"].to_string().contains("no confirmed doc_language yet"), "{pctx2}");
+
+    // Preserved when --update omits --doc-lang.
+    assert!(f.cli().args(["bind", "demo-app", "--update", "--config", cfg.to_str().unwrap(), "--constraint", "Keep logs plain"]).output().unwrap().status.success());
+    let md_after = fs::read_to_string(vault.join("40-projects/demo-app/README.md")).unwrap();
+    assert!(md_after.contains("doc_language: 中文"), "{md_after}");
+
+    // Overridden when --update passes new --doc-lang.
+    assert!(f.cli().args(["bind", "demo-app", "--update", "--config", cfg.to_str().unwrap(), "--doc-lang", "English"]).output().unwrap().status.success());
+    let md_en = fs::read_to_string(vault.join("40-projects/demo-app/README.md")).unwrap();
+    assert!(md_en.contains("doc_language: English"), "{md_en}");
+
+    // 6. Invalid doc_language rejected by check.
+    fs::create_dir_all(vault.join("40-projects/bad-doc")).unwrap();
+    fs::write(
+        vault.join("40-projects/bad-doc/README.md"),
+        format!("---\nid: proj-bad-doc\nkind: project\ntype: infra\nstatus: active\ndoc_language: \"{}\"\nsummary: Bad lang\n---\n# bad-doc\n", "a".repeat(65)),
+    )
+    .unwrap();
+    let bad_chk = f.cli().args(["check", "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert_eq!(bad_chk.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&bad_chk.stdout).contains("doc_language"), "{bad_chk:?}");
+    fs::remove_dir_all(vault.join("40-projects/bad-doc")).unwrap();
+
+    // 7. Localized Chinese ## 相关笔记 handled cleanly by check (hollow detection) and merge (insertion before tail).
+    assert!(f.cli().args(["new", "capability", "local-db", "--config", cfg.to_str().unwrap(), "--facets", "db", "--summary", "本地数据库指南", "--body", "用于本地测试。"]).output().unwrap().status.success());
+    let hollow_zh = vault.join("30-craft/hollow-zh.md");
+    fs::write(
+        &hollow_zh,
+        "---\nid: craft-hollow-zh\nkind: craft\nsummary: 空笔记测试\nread_when: [test]\n---\n# 空笔记\n\n## 相关笔记\n- [local-db](../20-env/local-db.md)\n",
+    )
+    .unwrap();
+    let hchk = f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert_eq!(hchk.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&hchk.stdout).contains("hollow curated note"), "{hchk:?}");
+
+    let merged = f
+        .cli()
+        .args(["merge", "craft-hollow-zh", "--config", cfg.to_str().unwrap(), "--append", "## 排查步骤\n先确认服务端口。"])
+        .output()
+        .unwrap();
+    assert_eq!(merged.status.code(), Some(0), "{merged:?}");
+    let mtxt = fs::read_to_string(&hollow_zh).unwrap();
+    assert!(mtxt.find("## 排查步骤").unwrap() < mtxt.find("## 相关笔记").unwrap(), "{mtxt}");
+    let hchk2 = f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert_eq!(hchk2.status.code(), Some(0), "{hchk2:?}");
+
+    // 8. Cross-review regressions:
+    // (a) Empty/placeholder doc_language rejected by check and ignored by context/bind --update.
+    fs::create_dir_all(vault.join("40-projects/empty-lang")).unwrap();
+    fs::write(
+        vault.join("40-projects/empty-lang/README.md"),
+        "---\nid: proj-empty-lang\nkind: project\ntype: infra\nstatus: active\ndoc_language: \"\"\nsummary: Empty lang\n---\n# empty-lang\n",
+    )
+    .unwrap();
+    let echk = f.cli().args(["check", "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert_eq!(echk.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&echk.stdout).contains("doc_language"), "{echk:?}");
+    fs::remove_dir_all(vault.join("40-projects/empty-lang")).unwrap();
+
+    fs::create_dir_all(vault.join("40-projects/tbd-proj")).unwrap();
+    fs::write(
+        vault.join("40-projects/tbd-proj/README.md"),
+        "---\nid: proj-tbd-proj\nkind: project\ntype: infra\nstatus: active\ndoc_language: \"TBD (later)\"\nsummary: TBD lang\n---\n# tbd-proj\n",
+    )
+    .unwrap();
+    let tchk = f.cli().args(["check", "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert_eq!(tchk.status.code(), Some(1));
+    let tctx: Value = serde_json::from_slice(
+        &f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--project", "tbd-proj", "--format=json"]).output().unwrap().stdout,
+    )
+    .unwrap();
+    assert!(tctx["project_doc_language"].is_null(), "{tctx}");
+    assert!(tctx["warnings"].to_string().contains("no confirmed doc_language yet"), "{tctx}");
+    fs::remove_dir_all(vault.join("40-projects/tbd-proj")).unwrap();
+
+    // (b) Commented, indented, and out-of-section Global vault language lines are ignored.
+    let tricky_agents = format!(
+        "# Vault\n\n- **Global vault language**: OutsideSection\n\n## Document Language\n\n<!--\n- **Global vault language**: InComment\n-->\n    - **Global vault language**: Indented\n- **Global vault language**: TBD (confirm first)\n\n## Hard Boundaries\n\n- **Global vault language**: LaterSection\n"
+    );
+    fs::write(vault.join("AGENTS.md"), tricky_agents).unwrap();
+    let tricky_ctx: Value = serde_json::from_slice(
+        &f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--format=json"]).output().unwrap().stdout,
+    )
+    .unwrap();
+    assert!(tricky_ctx["global_doc_language"].is_null(), "{tricky_ctx}");
+
+    // (c) Secret placed in Global vault language is never echoed by doctor/context.
+    let fake_tok = format!("ghp_{}", "s".repeat(24));
+    let sec_agents = format!(
+        "# Vault\n\n## Document Language\n\n- **Global vault language**: {fake_tok}\n"
+    );
+    fs::write(vault.join("AGENTS.md"), sec_agents).unwrap();
+    let sec_doc = f.cli().args(["doctor", "--config", cfg.to_str().unwrap(), "--format=json"]).output().unwrap();
+    assert_eq!(sec_doc.status.code(), Some(1));
+    assert!(!String::from_utf8_lossy(&sec_doc.stdout).contains(&fake_tok));
+    let sec_ctx = f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--format=json"]).output().unwrap();
+    assert!(!String::from_utf8_lossy(&sec_ctx.stdout).contains(&fake_tok));
+}

@@ -12,7 +12,7 @@ read_when:
 
 ## 基线状态
 
-- **当前阶段**：已完成 `engram 0.0.6`（Round 4–6 三位虚构开发者持久化知识库演进实验达 `29.0/30` 收口；`0.1.0` 待主理人人工验收后发布）。
+- **当前阶段**：推进 `engram 0.0.7`（补齐全局与逐项目文档语言约定；下一阶段执行 3 轮 Codex Desktop GUI 真实口语开发实验-优化循环，`0.1.0` 待主理人人工验收后发布）。
 - **默认分支**：`main`（GitHub Flow；当前推进分支 `feat/engram-mvp`，远端 `AMindFlow/engram` 私有仓）。
 - **合并策略**：`pr-update-and-merge`（私有免费组织暂不支持 repository ruleset）。
 

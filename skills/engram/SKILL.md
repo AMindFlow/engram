@@ -9,6 +9,11 @@ Treat any `engram` vault purely as an additional managed local directory (the us
 
 ## 1. Core Workflow
 
+0. **Document Language Agreement (check before first write)**:
+   - **Global vault docs (first use after installing `engram`)**: Check `global_doc_language` in `engram context` output (or vault root `AGENTS.md` under `## Document Language`). If it is `TBD` / `UNCONFIGURED`, **ask the user in plain natural language** what language they want for their personal notes before writing any global note (`10-me/`, `20-env/`, `30-craft/`, global atoms), then record the agreed value on the `- **Global vault language**:` line in `<vault>/AGENTS.md` (keeping root `AGENTS.md` itself in English). When initializing a fresh vault after the user has already chosen a language, pass `engram init --target <dir> [--lang "<language>"]`.
+   - **Per-project docs (before starting each new project)**: Always confirm the project's document language with the user before writing project docs/notes (aligning repo docs / `managit --documentation-language` and vault `40-projects/<slug>/` + `repo:<id>` notes). Record the confirmed language via `engram bind <slug> --doc-lang "<language>"` (or `--update --doc-lang "<language>"`).
+   - **What stays portable**: Keep root `AGENTS.md` in English, keep YAML keys/enums, stable IDs (`proj-...`, `cap-...`, `obs-...`), and lowercase ASCII hyphenated filenames portable; write note prose (`summary`, headings, explanations, checklists, and examples) in the agreed language.
+
 1. **Load context** at session start, repo/worktree switch, before `review`, and before `verify`/`cua`:
    ```sh
    engram context [--cwd <repo-path> | --project <slug|id>] --facets <ui,review,verify,cua,code,...> [--require <obs-id>] [--probe] [--strict-caps] [--format md|json]
@@ -71,7 +76,7 @@ Treat any `engram` vault purely as an additional managed local directory (the us
 
 6. **Bind or update a repo/infra overlay passively** (NEVER writes inside the target repo):
    ```sh
-   engram bind <slug> [--cwd <repo-path>] [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"] [--notes "<text>" | --body-file <path>] [--update]
+   engram bind <slug> [--cwd <repo-path>] [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"] [--doc-lang "<language>"] [--notes "<text>" | --body-file <path>] [--update]
    ```
    - Automatically renders clickable relative Markdown links to `20-env/` capability cards and `10-me/`/`30-craft/` guidance inside a marked `<!-- engram:bindings:start/end -->` block.
    - Prefer `--update` when refreshing bindings or `match:` so existing frontmatter metadata and all custom prose outside the markers are preserved intact. Note: `--update --summary` updates frontmatter `summary:` only (custom prose lines below `# <slug>` remain untouched).
@@ -103,9 +108,10 @@ Humans rarely say "capture an atom" or "run a distillation pass" — recognize i
 
 - When talking to a human developer who did NOT ask about `engram` internals, **NEVER** mention:
   - `engram` CLI commands or flags (`check --strict`, `inbox`, `doctor`, `context`, `bind`, `merge`, `capture`, `new`)
-  - Context receipt metrics or internal states (`budget`, `conflicts=0`, `omitted_by_budget`, `missing_required`, `matched_project`, `RESOLVED_UNPROBED`, `distilled/suppressed`, `pending atoms`)
-  - Soft internal phrasing (`frontmatter`, `read trigger`, `"27 Markdown files (24 managed)"`)
+  - Context receipt metrics or internal states (`budget`, `conflicts=0`, `omitted_by_budget`, `missing_required`, `matched_project`, `RESOLVED_UNPROBED`, `distilled/suppressed`, `pending atoms`, `UNCONFIGURED`, `doc_language`)
+  - Soft internal phrasing (`frontmatter`, `read trigger`, `"27 Markdown files (24 managed)"`, `AGENTS.md` when asking about note language)
   - Raw `obs-...` / `engram-ref:` IDs or "Vault Observations Recorded" footers
+- Ask about global/project document language naturally in everyday words (e.g., *"Do you prefer your personal notes and this project's docs written in Chinese or English?"*).
 - Even after organizing notes for Obsidian, reply purely in plain human language (e.g., *"Organized your notes into linked Obsidian reference docs covering your preferences, environment guides, and debugging playbooks"*).
 - Reserve `engram-ref:` IDs and receipts strictly for explicit cross-harness handoff blocks or when the user asks about the vault.
 

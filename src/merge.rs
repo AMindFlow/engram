@@ -16,15 +16,23 @@ use std::{
     time::SystemTime,
 };
 
+pub(crate) fn is_related_heading(trimmed: &str) -> bool {
+    let t = trimmed.trim_end();
+    t.eq_ignore_ascii_case("## Related")
+        || t.eq_ignore_ascii_case("## Related Notes")
+        || t.eq_ignore_ascii_case("## Related Reading")
+        || t == "## 相关"
+        || t == "## 相关笔记"
+        || t == "## 相关文档"
+        || t == "## 相关链接"
+}
+
 fn is_valid_related_heading(line: &str) -> bool {
     let trimmed = line.trim_start_matches(' ');
     if line.len() - trimmed.len() > 3 || line.starts_with('\t') {
         return false;
     }
-    let t = trimmed.trim_end();
-    t.eq_ignore_ascii_case("## Related")
-        || t.eq_ignore_ascii_case("## Related Notes")
-        || t.eq_ignore_ascii_case("## Related Reading")
+    is_related_heading(trimmed)
 }
 
 fn is_top_level_heading(line: &str) -> bool {

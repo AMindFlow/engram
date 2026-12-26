@@ -375,6 +375,14 @@ pub(crate) fn run(args: &Args, config: &ResolvedConfig) -> Result<u8> {
     };
     let existing_type = existing.as_ref().and_then(|(m, _)| m.doc_type.as_deref());
     let kind = args.get("--type").or(existing_type).unwrap_or("repo");
+    let doc_language = match args.get("--doc-lang") {
+        Some(raw) => Some(crate::init::validate_doc_language("--doc-lang", raw)?),
+        None if update => existing
+            .as_ref()
+            .and_then(|(m, _)| m.doc_language.clone())
+            .filter(|dl| !crate::init::is_doc_language_placeholder(dl)),
+        None => None,
+    };
     let default_summary = format!("Personal overlay and bindings for {} ({kind})", args.slug);
     let summary = args
         .get("--summary")
@@ -467,12 +475,17 @@ pub(crate) fn run(args: &Args, config: &ResolvedConfig) -> Result<u8> {
         "kind: project".to_string(),
         format!("type: {kind}"),
         format!("status: {status}"),
+    ];
+    if let Some(ref dl) = doc_language {
+        fm.push(format!("doc_language: {}", quote_yaml_scalar(dl)));
+    }
+    fm.extend([
         format!("match: {}", list(&rules)),
         format!("requires_cap: {}", list(&caps)),
         format!("applies: {}", list(&applies)),
         format!("constraints: {}", list(&constraints)),
         format!("summary: {}", quote_yaml_scalar(summary)),
-    ];
+    ]);
     if update {
         if let Some((ref old_meta, _)) = existing {
             render_preserved_fields(old_meta, &mut fm);
@@ -484,6 +497,7 @@ pub(crate) fn run(args: &Args, config: &ResolvedConfig) -> Result<u8> {
     let content = format!("{}\n{body}", fm.join("\n"));
     let (meta, _) = parse(&content, config.vault_config.budgets.frontmatter_lines)?;
     if meta.id.as_deref() != Some(&id)
+        || meta.doc_language != doc_language
         || meta.match_rules != rules
         || meta.requires_cap != caps
         || meta.applies != applies

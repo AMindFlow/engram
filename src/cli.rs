@@ -5,8 +5,8 @@ const COMMANDS: &[(&str, &str)] = &[
     ("context", "--cwd --project --facets --budget --require* --probe! --strict-caps! --format"),
     ("capture", "--category --authority --scope --summary --facets --source --visual-ref --supersedes* --link* --slug --body --body-file"),
     ("check", "--strict! --format"),
-    ("init", "--target --obsidian! --allow-nonempty!"),
-    ("bind", "--cwd --type --cap* --apply* --constraint* --summary --notes --body-file --update! --force!"),
+    ("init", "--target --lang --obsidian! --allow-nonempty!"),
+    ("bind", "--cwd --type --cap* --apply* --constraint* --doc-lang --summary --notes --body-file --update! --force!"),
     ("new", "--summary --facets --read-when* --requires-local! --body --body-file --incorporates* --supersedes* --visual-ref --link* --force!"),
     ("merge", "--summary --facets --read-when* --incorporates* --supersedes* --link* --append --append-file"),
     ("doctor", "--probe! --strict-caps! --format"),
@@ -56,6 +56,7 @@ impl Args {
                     "--scope" => " <global|repo:id|cap:id>",
                     "--facets" => " <csv>",
                     "--cap" | "--apply" | "--require" | "--read-when" | "--link" | "--incorporates" | "--supersedes" => " <value[,value]>",
+                    "--lang" | "--doc-lang" => " <language>",
                     "--constraint" => " <text>",
                     _ if option.ends_with('!') => "",
                     _ => " <value>",
@@ -208,8 +209,16 @@ impl Args {
                 }
             }
         }
+        if args.command == "init" {
+            if let Some(lang) = args.get("--lang") {
+                crate::init::validate_doc_language("--lang", lang)?;
+            }
+        }
         if args.command == "bind" {
             crate::capture::validate_slug(&args.slug)?;
+            if let Some(lang) = args.get("--doc-lang") {
+                crate::init::validate_doc_language("--doc-lang", lang)?;
+            }
             if let Some(summary) = args.get("--summary") {
                 if summary.contains(['\n', '\r']) || summary.chars().count() > 160 {
                     return Err("--summary must be a single line of 1 to 160 characters".into());

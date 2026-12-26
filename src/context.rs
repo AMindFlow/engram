@@ -39,6 +39,8 @@ pub struct ContextReceipt {
     pub budget_chars: usize,
     pub used_chars: usize,
     pub matched_project: Option<String>,
+    pub global_doc_language: Option<String>,
+    pub project_doc_language: Option<String>,
     pub ambiguous_matches: Vec<String>,
     pub constraints: Vec<String>,
     pub loaded_ids: Vec<String>,
@@ -564,6 +566,28 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
     let matched_project_id = matched_idx
         .and_then(|i| vault.docs[i].meta.id.clone())
         .filter(|id| id_is_unique(&vault, id));
+    let global_doc_language = crate::init::extract_global_vault_language(&vault.root_files);
+    let project_doc_language = matched_idx
+        .and_then(|i| vault.docs[i].meta.doc_language.clone())
+        .filter(|dl| {
+            !crate::init::is_doc_language_placeholder(dl)
+                && !crate::capture::find_secret(dl)
+                && !crate::config::contains_sensitive_env(dl)
+        });
+    if global_doc_language.is_none() {
+        warnings.push(
+            "global vault document language is not yet confirmed in AGENTS.md (## Document Language); confirm with the user and record it in AGENTS.md before writing global vault notes"
+                .to_string(),
+        );
+    }
+    if let Some(ref pid) = matched_project_id {
+        if project_doc_language.is_none() {
+            let slug = pid.strip_prefix("proj-").unwrap_or(pid);
+            warnings.push(format!(
+                "matched project '{pid}' has no confirmed doc_language yet; confirm with the user and record it via 'engram bind {slug} --update --doc-lang <language>'"
+            ));
+        }
+    }
     let constraints = matched_idx
         .map(|i| vault.docs[i].meta.constraints.clone())
         .unwrap_or_default();
@@ -893,6 +917,8 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         budget_chars: budget,
         used_chars,
         matched_project: matched_project_id,
+        global_doc_language,
+        project_doc_language,
         ambiguous_matches,
         constraints,
         loaded_ids,
@@ -938,6 +964,16 @@ fn format_markdown(out: &ContextOutput) -> String {
     s.push_str(&format!(
         "- matched_project: `{}`\n",
         r.matched_project.as_deref().unwrap_or("none")
+    ));
+    let project_lang_label = if r.matched_project.is_none() {
+        "none"
+    } else {
+        r.project_doc_language.as_deref().unwrap_or("UNCONFIGURED")
+    };
+    s.push_str(&format!(
+        "- doc_language: global={}, project={}\n",
+        r.global_doc_language.as_deref().unwrap_or("UNCONFIGURED"),
+        project_lang_label
     ));
     if !r.ambiguous_matches.is_empty() {
         s.push_str(&format!(

@@ -32,6 +32,12 @@ const DEFAULT_AGENTS_MD: &str = r#"# Personal Knowledge Vault (`engram`)
 
 This directory is a local personal knowledge vault managed by `engram`. Users may keep it local-only or sync it across devices via any sync tool; to every agent harness, it is simply an additional managed local directory.
 
+## Document Language
+
+- **Global vault language**: __GLOBAL_DOC_LANGUAGE__
+- **Per-project language**: Before starting each new project, confirm the project's document language with the user (aligning repo docs / `managit --documentation-language` and `40-projects/<slug>/` + `repo:<id>` notes) and record it via `engram bind <slug> --doc-lang "<language>"`.
+- **What stays portable**: Keep root `AGENTS.md` in English, keep YAML frontmatter keys/enums, stable IDs (`proj-...`, `cap-...`, `obs-...`), and lowercase ASCII hyphenated filenames portable; write note prose (`summary`, headings, explanations, checklists, and examples) in the agreed language.
+
 ## Hard Boundaries
 
 - **No Git at vault root**: Do not run `git init` inside this directory unless explicitly asked.
@@ -49,7 +55,7 @@ This directory is a local personal knowledge vault managed by `engram`. Users ma
 - Create complete curated note (never leave hollow `<!-- ... -->` stubs; prefer `--body-file` with `<<'EOF'` to avoid shell backtick expansion): `engram new <core|taste|capability|craft|draft|brief> <slug> [--summary "..."] [--facets <csv>] [--incorporates <obs-ids>] [--link <id[,id]>] [--requires-local] [--body-file <path> | --body "..."]`
   - Exact filenames: `core` -> `10-me/CORE.md`, `taste <slug>` -> `10-me/taste-<slug>.md`, `capability <slug>` -> `20-env/<slug>.md` (no `cap-` prefix), `craft <slug>` -> `30-craft/<slug>.md` (no `craft-` prefix).
 - Incrementally merge new notes/atoms into an existing curated note (lossless prose & metadata): `engram merge <target-id> [--facets <csv>] [--incorporates <obs-ids>] [--link <id[,id]>] [--append-file <path> | --append "<md>"]`
-- Bind/update repo or infra overlay passively: `engram bind <slug> [--cwd <repo-path>] [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"] [--notes "..."] [--update]`
+- Bind/update repo or infra overlay passively: `engram bind <slug> [--cwd <repo-path>] [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"] [--doc-lang "<language>"] [--notes "..."] [--update]`
 - Validate vault & local capabilities: `engram check --strict` and `engram doctor [--probe] [--strict-caps]`
 
 ## Human-First Obsidian Standard
@@ -107,12 +113,138 @@ const ROLE_DIRS: &[&str] = &[
     "99-assets",
 ];
 
+const UNCONFIGURED_GLOBAL_LANG: &str =
+    "TBD (confirm with the user after installing engram and before writing the first global vault note, then replace TBD here with the agreed language, e.g., 中文 or English).";
+
+pub(crate) fn is_doc_language_placeholder(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if matches!(lower.as_str(), "unconfigured" | "unset" | "none") {
+        return true;
+    }
+    if let Some(rest) = lower.strip_prefix("tbd") {
+        return rest.is_empty() || !rest.chars().next().is_some_and(|c| c.is_ascii_alphanumeric());
+    }
+    false
+}
+
+pub(crate) fn validate_doc_language(field: &str, raw: &str) -> Result<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.contains(['\n', '\r']) || trimmed.chars().count() > 64 {
+        return Err(format!("{field} must be a single line of 1 to 64 characters"));
+    }
+    if is_doc_language_placeholder(trimmed) {
+        return Err(format!(
+            "{field} cannot be placeholder value '{trimmed}'; pass an actual language (e.g., 中文 or English)"
+        ));
+    }
+    crate::capture::validate_text_field(field, trimmed)?;
+    Ok(trimmed.to_string())
+}
+
+pub(crate) fn extract_global_vault_language(root_files: &[crate::vault::RootDoc]) -> Option<String> {
+    let agents = root_files.iter().find(|rf| rf.rel_path == "AGENTS.md")?;
+    let mut fence: Option<(char, usize)> = None;
+    let mut in_comment = false;
+    let mut in_doc_lang_section = false;
+    for line in &agents.lines {
+        if let Some((fc, flen)) = fence {
+            let trimmed = line.trim_start_matches(' ');
+            if line.len() - trimmed.len() <= 3 {
+                let run = trimmed.chars().take_while(|&c| c == fc).count();
+                if run >= flen && trimmed[run..].trim().is_empty() {
+                    fence = None;
+                }
+            }
+            continue;
+        }
+        if in_comment {
+            if line.contains("-->") {
+                in_comment = false;
+            }
+            continue;
+        }
+        if let Some(open) = crate::bind::detect_fence_open(line) {
+            fence = Some(open);
+            continue;
+        }
+        // Ignore indented code blocks (4+ spaces or leading tab).
+        let trimmed_spaces = line.trim_start_matches(' ');
+        if line.len() - trimmed_spaces.len() > 3 || line.starts_with('\t') {
+            continue;
+        }
+        let mut s = trimmed_spaces;
+        if s.starts_with("<!--") {
+            if let Some(end) = s.find("-->") {
+                s = s[end + 3..].trim_start();
+                if s.is_empty() {
+                    continue;
+                }
+            } else {
+                in_comment = true;
+                continue;
+            }
+        }
+        let heading = s.trim_end();
+        if heading.eq_ignore_ascii_case("## Document Language") {
+            in_doc_lang_section = true;
+            continue;
+        }
+        if in_doc_lang_section && (heading.starts_with("# ") || heading.starts_with("## ")) {
+            break;
+        }
+        if !in_doc_lang_section {
+            continue;
+        }
+        if let Some(rest) = s.strip_prefix("- ").or_else(|| s.strip_prefix("* ")) {
+            s = rest.trim_start();
+        }
+        let Some((raw_key, raw_val)) = s.split_once(':') else {
+            continue;
+        };
+        let key = raw_key
+            .trim()
+            .trim_matches(|c| matches!(c, '*' | '`'))
+            .trim();
+        if !key.eq_ignore_ascii_case("global vault language") {
+            continue;
+        }
+        let mut val = raw_val.trim();
+        // Strip matching or wrapping markdown/quote delimiters around the value.
+        loop {
+            let next = val
+                .trim()
+                .trim_matches(|c| matches!(c, '`' | '*' | '"' | '\''))
+                .trim();
+            if next == val {
+                break;
+            }
+            val = next;
+        }
+        if is_doc_language_placeholder(val) {
+            return None;
+        }
+        if crate::capture::find_secret(val) || crate::config::contains_sensitive_env(val) {
+            return None;
+        }
+        return Some(val.to_string());
+    }
+    None
+}
+
 pub(crate) fn run(args: &Args) -> Result<u8> {
     let raw_target = args.get("--target").ok_or("missing --target")?;
     let target_str = expand_path_vars(raw_target);
     let target = Path::new(&target_str);
     let allow_nonempty = args.flag("--allow-nonempty");
     let obsidian = args.flag("--obsidian");
+    let lang = match args.get("--lang") {
+        Some(raw) => Some(validate_doc_language("--lang", raw)?),
+        None => None,
+    };
 
     if target.exists() {
         if !target.is_dir() {
@@ -145,11 +277,15 @@ pub(crate) fn run(args: &Args) -> Result<u8> {
         }
     }
 
+    let rendered_agents = DEFAULT_AGENTS_MD.replace(
+        "__GLOBAL_DOC_LANGUAGE__",
+        lang.as_deref().unwrap_or(UNCONFIGURED_GLOBAL_LANG),
+    );
     let mut created = Vec::new();
     let mut skipped = Vec::new();
     for (rel, content) in [
         ("engram.toml", DEFAULT_ENGRAM_TOML),
-        ("AGENTS.md", DEFAULT_AGENTS_MD),
+        ("AGENTS.md", rendered_agents.as_str()),
         ("CLAUDE.md", "@AGENTS.md\n"),
         ("GEMINI.md", "@AGENTS.md\n"),
     ] {
@@ -175,6 +311,9 @@ pub(crate) fn run(args: &Args) -> Result<u8> {
     }
     if !skipped.is_empty() {
         println!("preserved existing: {}", skipped.join(", "));
+    }
+    if lang.is_none() {
+        println!("next: confirm global vault document language with the user and record it in AGENTS.md (## Document Language) before writing global vault notes.");
     }
     println!("next: configure local vault & capability bindings in ~/.config/engram/config.toml (outside synced vault):");
     println!("  default_vault = \"my-vault\"  |  [vaults] my-vault = \"/path/to/vault\"");

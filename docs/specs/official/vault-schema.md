@@ -23,6 +23,7 @@
 ## 4. 受管文档 Frontmatter
 
 - 使用严格有界 YAML 子集（默认含分隔符 `<=20` 行，禁 Tab 缩进、重复键、块标量 `|`/`>`）。
+- 根 `AGENTS.md` 保持英文骨架，并在 `## Document Language` 段记录用户确认的 `Global vault language`（未确认时默认为 `TBD`）；项目 Overlay 支持可选 `doc_language` 字段记录项目文档语言，YAML 键/枚举、稳定 ID 与 ASCII 文件名保持可移植，正文按约定语言撰写。
 - 机器引用文档以稳定 `id:` 解耦物理路径；普通正文 Markdown 链接仅服务于人类图谱浏览，绝不自动递归加载。
 - 原子观察卡使用 `obs-YYYYMMDD-<6-base36>` 抗冲突 ID，文件名采用可读形式 `YYYY-MM-DD-<category>-<slug>-<6char>.md`（未传 `--slug` 时从 `--summary` 自动提取 ASCII slug），并通过 `incorporates` / `supersedes` 实现乱序同步下的确定性抑制。
 - 常青文档不依赖知识库内的静态模板目录，统一由 `engram new <kind> <slug>` 内置生成（支持 `--body`/`--body-file`/`--incorporates`/`--link` 一步写出完整文档）；`engram check --strict` 对空洞策展文档、残留脚手架注释及空正文 `pitfall`/`decision` 原子卡发出警告。
