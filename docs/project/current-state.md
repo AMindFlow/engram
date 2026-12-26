@@ -12,13 +12,14 @@ read_when:
 
 ## 基线状态
 
-- **当前阶段**：完成 `engram 0.0.9`（路径推断最小 frontmatter、二级目录/项目子笔记拆分、`bind --update --summary` 默认摘要同步，以及 Round 2「营地小仓」复盘的语言确认/纠偏修订/收尾核对规则；下一步执行高复杂度 Round 3 及 Series B 3 轮长程实验，`0.1.0` 待主理人人工验收后发布）。
+- **当前阶段**：完成 `engram 0.0.13` 功能冻结签收候选版（Series A 3 轮 + Series B 3 轮长程实机实验全部完成，收官产出 15,299 行纯原生 Swift 6 macOS 应用 `ChatDeck.app`；完成文档语言按读者拆分、路径推导极简 frontmatter 与拆文档、与代码仓治理工具彻底解耦、陌生开发者判定准则、纯链接防摘要漂移、删除伪语义冲突启发式与 ELI5 HTML 全量刷新；`0.1.0` 待主理人人工验收后发布）。
 - **默认分支**：`main`（GitHub Flow；当前推进分支 `feat/engram-mvp`，远端 `AMindFlow/engram` 私有仓）。
 - **合并策略**：`pr-update-and-merge`（私有免费组织暂不支持 repository ruleset）。
 
 ## 阶段焦点
 
-- 验证入口：`engram inbox`、`engram merge`、`cargo test --offline`、`cargo build --release --offline`、`managit check`、`engram check --strict` 与 `engram doctor --strict-caps`。
+- 保持 `0.0.13` 功能冻结，等待主理人人工验收签收 `0.1.0`。
+- 验证入口：`cargo test --offline`（41/41 通过）、`cargo build --release --offline`、`managit check`（本仓库自检）、`engram check --strict` 与 `engram doctor --strict-caps`。
 
 ## 未决决策与已知风险
 

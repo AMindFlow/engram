@@ -73,7 +73,7 @@ Run `engram <cmd> --help` for full flag details.
   1. When the user explicitly corrects a loaded curated rule, revise the superseded clause in place immediately — don't just append a contradictory atom.
   2. At natural task wrap-up, when new memories were added or the context receipt shows `inbox_pending > 0`, silently run `engram inbox` and triage only items with clear evidence (update/split a focused topic doc with `incorporates:`, set `status: archived`, or keep observing). Do not force pending to zero and never dump heterogeneous atoms into `10-me/CORE.md`.
 - **Retirement (`status: archived`)**: Edit YAML frontmatter directly to set `status: archived` on obsolete or repo-only atoms (no delete by default; `context` skips archived docs, `inbox` omits them from pending, `check` keeps validating structure/links).
-- **Onboarding triggers**: Bind unbound repos passively with `engram bind`, and scaffold missing `20-env/<cap>.md` cards when active capabilities lack docs. Keep real cross-project rules out of `40-projects/<slug>/`, and never generalize one project's language confirmation into a global default unless asked.
+- **Onboarding triggers**: Bind unbound repos passively with `engram bind`, and scaffold missing `20-env/<cap>.md` cards when active capabilities lack docs. After binding a new project, if you want direct top-level navigation in Obsidian, optionally add a relative link under `10-me/CORE.md`'s project index. Keep real cross-project rules out of `40-projects/<slug>/`, and never generalize one project's language confirmation into a global default unless asked.
 
 ## 5. Human-First Obsidian Standard & Frontmatter Cheat-Sheet
 

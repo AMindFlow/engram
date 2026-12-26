@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>engram 架构图解 — 为什么不止一个文件夹？（ELI5 · v0.0.6）</title>
+<title>engram 架构图解 — 为什么不止一个文件夹？（ELI5 · v0.0.13）</title>
 <style>
 :root{
   --paper:#F8F6F1; --card:#FFFFFF; --card2:#FCFBF8; --code:#F2EFE8;
@@ -282,7 +282,7 @@ footer{padding:48px 0 64px}
 
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="#hero"><span class="dot" aria-hidden="true">e</span>engram 架构图解 <small>v0.0.6</small></a>
+    <a class="brand" href="#hero"><span class="dot" aria-hidden="true">e</span>engram 架构图解 <small>v0.0.13</small></a>
     <nav aria-label="章节导航">
       <a href="#arch"><span>01</span>五层总览</a>
       <a href="#flows"><span>02</span>数据流演示</a>
@@ -300,10 +300,10 @@ footer{padding:48px 0 64px}
     <h1 id="h-hero"><span class="mono-word">engram</span> 架构图解 —<span class="q">为什么不止一个文件夹？</span></h1>
     <p class="tagline"><b>30 秒一句话：</b>你在 Codex、AGY、pi agent、dsh 之间来回切换时，<b>不用再一遍遍重复</b>你的审美偏好、踩过的坑和这台电脑的环境配置——说一次，记成一张卡；任何 AI 助手开工前都能按需拿到；本机没有的东西，它会<b>直接喊停，而不是瞎猜</b>。</p>
     <div class="meta-row">
-      <span class="tag t-ink">engram v0.0.6</span>
+      <span class="tag t-ink">engram v0.0.13</span>
       <span class="tag t-sage">纯 Markdown · Obsidian 可读</span>
       <span class="tag t-indigo">静态 Rust CLI · 零运行时依赖</span>
-      <span class="tag t-terra">Fail-Closed · 不瞎猜</span>
+      <span class="tag t-terra">Fail-Closed · 与仓库工具完全解耦</span>
     </div>
 
     <div class="oneliner">
@@ -332,8 +332,8 @@ footer{padding:48px 0 64px}
         <span class="ico t-ink" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></svg></span>
         <span class="n">③ 执行</span>
         <h3>铁面图书管理员</h3>
-        <span class="real">engram 静态 Rust CLI v0.0.6</span>
-        <p>只按规章办事：登记编号、门禁拦截、按预算配资料、缺东西就喊停。</p>
+        <span class="real">engram 静态 Rust CLI v0.0.13</span>
+        <p>只按规章办事：极简路径语义、隐私门禁、纯链接、按预算配资料、缺东西就喊停。</p>
       </li>
       <li>
         <span class="ico t-indigo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 016.5 3H20v15H6.5A2.5 2.5 0 004 20.5zM4 20.5A2.5 2.5 0 006.5 23H20M8 8h8M8 11.5h6"/></svg></span>
@@ -353,8 +353,8 @@ footer{padding:48px 0 64px}
         <span class="ico t-terra" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 9h16M4 15h16M10 6h4M10 12h4M10 18h4"/></svg></span>
         <span class="n">⑤ 团队</span>
         <h3>公司项目档案柜</h3>
-        <span class="real">managit 代码仓库</span>
-        <p>产品规格跟着代码走，没装 engram 的同事也能直接接手。</p>
+        <span class="real">任意项目代码仓库</span>
+        <p>产品规格跟着代码走，与 engram 互不感知；没装 engram 的同事也能直接接手。</p>
       </li>
     </ol>
   </div>
@@ -406,11 +406,11 @@ footer{padding:48px 0 64px}
           <text x="310" y="197" font-size="12.5" fill="#52525B">照手册调用</text>
 
           <!-- ③ CLI -->
-          <g class="layer" data-layer="3" tabindex="0" role="button" aria-pressed="false" aria-controls="inspector" aria-label="第 3 层：铁面图书管理员，engram 静态 Rust CLI v0.0.6">
+          <g class="layer" data-layer="3" tabindex="0" role="button" aria-pressed="false" aria-controls="inspector" aria-label="第 3 层：铁面图书管理员，engram 静态 Rust CLI v0.0.13">
             <rect class="ring" x="15" y="205" width="570" height="104" rx="14"/>
             <rect class="shape" x="20" y="210" width="560" height="94" rx="11" fill="#18181B" stroke="#18181B"/>
             <text x="40" y="240" font-size="19" font-weight="800" fill="#FFFFFF">③ 铁面图书管理员</text>
-            <text x="40" y="264" font-size="14" fill="#D4D4D8"><tspan class="m">engram</tspan> · 静态 Rust CLI <tspan class="m">v0.0.6</tspan> · 约 1.5MB · 零运行时依赖</text>
+            <text x="40" y="264" font-size="14" fill="#D4D4D8"><tspan class="m">engram</tspan> · 静态 Rust CLI <tspan class="m">v0.0.13</tspan> · 约 1.5MB · 零运行时依赖</text>
             <text x="40" y="288" font-size="12" class="m" fill="#E4E4E7">init context capture inbox new merge bind check doctor</text>
             <text x="560" y="240" font-size="13" font-weight="700" fill="#F4F4F5" text-anchor="end">管执行</text>
             <circle class="pin" cx="560" cy="282" r="5" fill="#FFFFFF"/>
@@ -461,13 +461,13 @@ footer{padding:48px 0 64px}
           <line x1="320" y1="520" x2="320" y2="562" stroke="#52525B" stroke-width="1.3" stroke-dasharray="4 3" marker-start="url(#ah)"/>
           <text x="330" y="547" font-size="12.5" fill="#52525B"><tspan class="m">bind</tspan>：只在书房写 overlay，绝不改仓库</text>
 
-          <!-- ⑤ managit -->
-          <g class="layer" data-layer="5" tabindex="0" role="button" aria-pressed="false" aria-controls="inspector" aria-label="第 5 层：公司项目档案柜，managit 代码仓库">
+          <!-- ⑤ repo -->
+          <g class="layer" data-layer="5" tabindex="0" role="button" aria-pressed="false" aria-controls="inspector" aria-label="第 5 层：公司项目档案柜，任意项目代码仓库">
             <rect class="ring" x="15" y="561" width="570" height="82" rx="14"/>
             <rect class="shape" x="20" y="566" width="560" height="72" rx="11" fill="#F7EAE8" stroke="#9E3B33"/>
             <text x="40" y="596" font-size="19" font-weight="800" fill="#9E3B33">⑤ 公司项目档案柜</text>
             <text x="560" y="596" font-size="13" font-weight="700" fill="#9E3B33" text-anchor="end">管团队</text>
-            <text x="40" y="622" font-size="14" fill="#52525B"><tspan class="m">managit</tspan> 代码仓 · <tspan class="m">docs/specs/</tspan> · 不装 engram 也能接手</text>
+            <text x="40" y="622" font-size="14" fill="#52525B">任意代码仓（与治理工具互不感知）· 不装 engram 也能接手</text>
             <circle class="pin" cx="560" cy="618" r="5" fill="#9E3B33"/>
           </g>
         </svg>
@@ -577,7 +577,7 @@ footer{padding:48px 0 64px}
           <ul>
             <li><b>同步无关：</b>书房可能被 Google Drive、iCloud、Syncthing 或干脆不同步。根目录再套一层 Git，锁文件和冲突副本会和同步工具互相打架。对 engram 来说它只是“本机一个额外纳管的目录”。</li>
             <li><b>隐私与归属：</b>你的审美、跨项目踩坑、主机拓扑不属于任何一个仓库；放进仓库会泄露给协作者，还要在每个仓库各抄一份。</li>
-            <li><b>代码事实不重复存：</b>能用 <code>rg</code> / <code>git log</code> 查到的，就留在仓库里。已接受的产品规格（含 UI 规格）归仓库的 <code>docs/specs/</code>。</li>
+            <li><b>代码事实不重复存：</b>能用 <code>rg</code> / <code>git log</code> 查到的，以及新开发者改代码必须知道的产品规格，都留在代码仓本身。</li>
           </ul>
         </div>
       </div>
@@ -599,17 +599,17 @@ footer{padding:48px 0 64px}
 <!-- ================= ROUNDS ================= -->
 <section id="rounds" aria-labelledby="h-rounds">
   <div class="wrap">
-    <p class="eyebrow">04 · 三轮真实多轮实验</p>
-    <h2 id="h-rounds">Round 4 → 5 → 6：从“机器碎屑”到“人能读的书房”</h2>
-    <p class="lede">评分口径：<strong>Human-in-Obsidian Score</strong>（满分 30）——让一个人 3 个月后打开 Obsidian，能不能读懂、找得到、顺着链接逛下去。</p>
+    <p class="eyebrow">04 · 从早期验证到 6 轮真实长程实验</p>
+    <h2 id="h-rounds">R4–R6 基础 → Series A &amp; B 六轮实机验证 → <span class="mono-word">v0.0.13</span> 冻结</h2>
+    <p class="lede">先用 3 轮合成人设跑通 Obsidian 可读性（R4–R6，满分 30）；再由 <strong>Codex（GPT-6.3 Astra 高）</strong> 在真 GUI 下扮演业余用户驱动 <strong>AGY CLI</strong> 完成 <strong>Series A + B 共 6 轮渐进复杂度实机项目</strong>，并加入「停手后需求方亲自只读翻阅知识库验收」。</p>
 
     <div class="rounds">
       <figure class="card chart-card" style="margin:0">
-        <h3>Human-in-Obsidian Score（满分 30）</h3>
-        <p class="sub">柱高 = 分数；虚线框为待人工签收的下一站。</p>
+        <h3>早期基础实验评分趋势（满分 30）</h3>
+        <p class="sub">Series B 三轮长程项目合计 36,000+ 行代码，最终书房仅 8 篇 / 8,881 字符。</p>
         <svg id="chart" class="chart-wait" viewBox="0 0 580 350" role="img" aria-labelledby="chartTitle chartDesc">
-          <title id="chartTitle">三轮实验评分对比</title>
-          <desc id="chartDesc">Round 4 使用 engram 0.0.3 得分 15.3；Round 5 使用 engram 0.0.4 得分 27.3；Round 6 使用 engram 0.0.5 得分 29.0；engram 0.0.6 已就绪，等待人工签收后发布 0.1.0。</desc>
+          <title id="chartTitle">早期基础实验评分趋势（满分 30）</title>
+          <desc id="chartDesc">早期 R4 使用 engram 0.0.3 得分 15.3；R5 使用 0.0.4 得分 27.3；R6 使用 0.0.5 得分 29.0；随后 Series A 与 B 6 轮实机验证收敛至功能冻结候选 v0.0.13，等待主理人签收 0.1.0。</desc>
           <g font-size="13" class="m" fill="#52525B" text-anchor="end">
             <line x1="64" y1="270" x2="560" y2="270" stroke="#18181B" stroke-width="1.2"/>
             <line x1="64" y1="196.7" x2="560" y2="196.7" stroke="#E2DFD7"/>
@@ -622,9 +622,9 @@ footer{padding:48px 0 64px}
           <rect class="bar" x="224" y="69.8" width="84" height="200.2" rx="4" fill="#9A5B13" style="transition-delay:.15s"/>
           <rect class="bar" x="344" y="57.3" width="84" height="212.7" rx="4" fill="#2E6F5E" style="transition-delay:.3s"/>
           <rect x="464" y="50" width="84" height="220" rx="4" fill="none" stroke="#52525B" stroke-dasharray="5 4"/>
-          <text x="506" y="150" font-size="14" font-weight="700" fill="#18181B" text-anchor="middle">0.0.6</text>
-          <text x="506" y="172" font-size="13" fill="#52525B" text-anchor="middle">待签收</text>
-          <text x="506" y="192" font-size="13" fill="#52525B" text-anchor="middle">→ 0.1.0</text>
+          <text x="506" y="146" font-size="14" font-weight="700" fill="#18181B" text-anchor="middle">0.0.13</text>
+          <text x="506" y="168" font-size="13" fill="#52525B" text-anchor="middle">功能冻结</text>
+          <text x="506" y="188" font-size="13" fill="#52525B" text-anchor="middle">→ 0.1.0</text>
           <g class="trend">
             <polyline points="146,157.8 266,69.8 386,57.3" fill="none" stroke="#18181B" stroke-width="1.4" stroke-dasharray="3 3"/>
             <g font-size="12.5" class="m" font-weight="700" text-anchor="middle">
@@ -641,34 +641,34 @@ footer{padding:48px 0 64px}
             <text x="146" y="296" font-size="15" font-weight="700" fill="#18181B">Round 4</text><text x="146" y="316" font-size="12.5" class="m" fill="#52525B">engram 0.0.3</text>
             <text x="266" y="296" font-size="15" font-weight="700" fill="#18181B">Round 5</text><text x="266" y="316" font-size="12.5" class="m" fill="#52525B">engram 0.0.4</text>
             <text x="386" y="296" font-size="15" font-weight="700" fill="#18181B">Round 6</text><text x="386" y="316" font-size="12.5" class="m" fill="#52525B">engram 0.0.5</text>
-            <text x="506" y="296" font-size="15" font-weight="700" fill="#18181B">下一站</text><text x="506" y="316" font-size="12.5" class="m" fill="#52525B">engram 0.0.6</text>
+            <text x="506" y="296" font-size="15" font-weight="700" fill="#18181B">6 轮实机后</text><text x="506" y="316" font-size="12.5" class="m" fill="#52525B">engram 0.0.13</text>
           </g>
         </svg>
       </figure>
 
       <div class="rcards">
         <article class="card rcard">
-          <span class="rbadge t-terra">R4</span>
-          <div><span class="rv">engram 0.0.3</span><h4>只有碎屑，没有书</h4>
-            <div class="stats"><span class="bad">0 篇策展文档</span><span class="bad">0 链接</span><span class="bad">0 蒸馏</span><span class="bad">7 条假冲突</span></div></div>
-          <div class="score">15.3<small> / 30</small></div>
+          <span class="rbadge t-terra">A</span>
+          <div><span class="rv">Series A · 0.0.7 → 0.0.10</span><h4>留个边 → 营地小仓 (8.4k) → 骑到哪儿了 (13.1k)</h4>
+            <div class="stats"><span class="good">跨轮审美召回</span><span>路径极简元数据</span><span>陌生人准则</span><span>解耦仓库工具</span></div></div>
+          <div class="score">8.5<small> / 10</small></div>
         </article>
         <article class="card rcard">
-          <span class="rbadge t-ochre">R5</span>
-          <div><span class="rv">engram 0.0.4</span><h4>开始长成互联的书房</h4>
-            <div class="stats"><span>20 篇策展文档</span><span>81 链接</span><span class="good">29/29 蒸馏</span></div></div>
-          <div class="score">27.3<small> / 30</small></div>
+          <span class="rbadge t-ochre">B1·2</span>
+          <div><span class="rv">Series B · 0.0.10 → 0.0.12</span><h4>侧幕 (Cemu) → 靠岸 (Kaoan, 11.7k)</h4>
+            <div class="stats"><span class="good">跨会话交接顺畅</span><span>读者分层语言</span><span>证据有界写作</span><span>去静态摘要副本</span></div></div>
+          <div class="score">7.0<small> 笔记</small></div>
         </article>
         <article class="card rcard">
-          <span class="rbadge t-sage">R6</span>
-          <div><span class="rv">engram 0.0.5</span><h4>人 3 个月后也读得懂</h4>
-            <div class="stats"><span>24 篇策展文档</span><span>101 链接</span><span class="good">38/38 蒸馏</span><span class="good">0 裁剪</span><span class="good">0 硬黑话泄漏</span></div></div>
-          <div class="score">29.0<small> / 30</small></div>
+          <span class="rbadge t-sage">B3</span>
+          <div><span class="rv">收官 · 0.0.12（零人工清洗）</span><h4>ChatDeck.app 原生 Swift 6 macOS AI Chatbox (15.3k)</h4>
+            <div class="stats"><span class="good">突破离线惯性</span><span class="good">纯链接绑定</span><span class="good">8 篇 / 8,881 字</span><span class="good">4,257 上下文</span></div></div>
+          <div class="score">7.5<small> 笔记</small></div>
         </article>
         <article class="card rcard next">
-          <span class="rbadge t-ink">0.6</span>
-          <div><span class="rv">engram 0.0.6</span><h4>就绪，等待人工签收</h4>
-            <div class="stats"><span>默认预算 28000</span><span>merge 保留 0600</span><span>bind --summary ≤160</span><span>PORTABLE_ONLY</span></div></div>
+          <span class="rbadge t-ink">0.13</span>
+          <div><span class="rv">engram 0.0.13 · 功能冻结候选</span><h4>等待主理人人工签收</h4>
+            <div class="stats"><span>41/41 回归通过</span><span>0 静态摘要副本</span><span>删伪冲突启发式</span><span>0 外部耦合</span></div></div>
           <div class="score" style="font-size:16px">→ 0.1.0</div>
         </article>
       </div>
@@ -685,11 +685,11 @@ footer{padding:48px 0 64px}
       <span class="sw" style="color:#9A5B13"><i style="background:#F8F0E4"></i><span style="color:#18181B">② 钥匙串 config.toml</span></span>
       <span class="sw" style="color:#18181B"><i style="background:#18181B"></i>③ engram CLI</span>
       <span class="sw" style="color:#2D4A7C"><i style="background:#EAEFF7"></i><span style="color:#18181B">④ SKILL.md + AGENTS.md</span></span>
-      <span class="sw" style="color:#9E3B33"><i style="background:#F7EAE8"></i><span style="color:#18181B">⑤ managit 代码仓</span></span>
+      <span class="sw" style="color:#9E3B33"><i style="background:#F7EAE8"></i><span style="color:#18181B">⑤ 任意项目代码仓</span></span>
     </div>
     <div class="foot-grid">
-      <p>本页内容对应 <code>engram 0.0.6</code>（CLI 协议与 Vault Schema 官方规格）。单个 HTML 文件，内联 CSS / SVG / 原生 JS，<strong>零外部依赖、零网络请求</strong>，可离线打开。<code>0.1.0</code> 正式版等待 <strong>Master Bee</strong> 人工签收。</p>
-      <div class="meta-row" style="margin:0"><span class="tag t-ink">engram 0.0.6</span><span class="tag t-sage">0 外部依赖</span><span class="tag t-ochre">0.1.0 待签收</span></div>
+      <p>本页内容对应 <code>engram 0.0.13</code>（功能冻结候选版）。单个 HTML 文件，内联 CSS / SVG / 原生 JS，<strong>零外部依赖、零网络请求</strong>，可离线打开。<code>0.1.0</code> 正式版等待 <strong>Master Bee</strong> 人工签收。</p>
+      <div class="meta-row" style="margin:0"><span class="tag t-ink">engram 0.0.13</span><span class="tag t-sage">0 外部依赖</span><span class="tag t-ochre">0.1.0 待签收</span></div>
     </div>
   </div>
 </footer>
@@ -720,10 +720,11 @@ footer{padding:48px 0 64px}
     </ul>
     <h4>几条关键约定</h4>
     <ul class="plain">
-      <li><strong>Obsidian 相对链接：</strong><code>init --obsidian</code> 写入 <code>useMarkdownLinks: true</code> + <code>newLinkFormat: "relative"</code>，链接在任何同步盘里都不会断。</li>
-      <li><strong>人能读的文件名：</strong><code>YYYY-MM-DD-&lt;category&gt;-&lt;slug&gt;-&lt;6char&gt;.md</code>，例如 <code>2026-12-26-taste-no-neon-gradient-k3x9q2.md</code>。</li>
-      <li><strong>跳过索引：</strong>captures、archive、assets 三个保护角色以及 <code>.git</code>、<code>.obsidian</code>、<code>.trash</code>、<code>[ignore].dirs</code>。</li>
-      <li><strong>根目录零 Git：</strong>书房交给你选的同步工具，不和版本控制抢文件锁。</li>
+      <li><strong>路径即语义（极简 frontmatter）：</strong>不再在 YAML 重复写路径/文件名已经表达的 <code>id</code>、<code>kind</code>、<code>category</code>、<code>created</code> 和默认值（<code>scope: global</code> / <code>type: repo</code> / <code>status: active</code>）；需要钉住 ID 或移动文件时仍可显式覆盖。</li>
+      <li><strong>按需拆分降低读耗时：</strong>支持二级目录 <code>&lt;domain&gt;/&lt;topic&gt;.md</code> 与项目子笔记 <code>40-projects/&lt;slug&gt;/&lt;topic&gt;.md</code>（<code>kind: note</code>，命中 facet 加载正文，未命中则进 <code>Candidate Previews</code> 附 <code>facets</code>）。</li>
+      <li><strong>纯链接防摘要漂移：</strong><code>bind</code> 与 <code>--link</code> 只写入 <code>- [id](path)</code> 纯相对链接，不静态复制目标摘要；中文书房自动用 <code>## 相关笔记</code>。</li>
+      <li><strong>文档语言按读者拆分：</strong>个人书房语言（<code>global_doc_language</code>）管全部书房笔记与生成标题；每个代码仓的文档语言单独确认；产品 UI 语言独立。</li>
+      <li><strong>根目录零 Git · 跳过隐私区：</strong>跳过 <code>captures</code>（以 <code>roles.captures</code> 为准）、<code>archive</code>、<code>assets</code> 与 <code>.obsidian</code>。</li>
     </ul>
   </div>
 </template>
@@ -761,7 +762,7 @@ api_token   = <span class="c-err">"••••••"</span>  <span class="c-cm
 </template>
 
 <template id="L3">
-  <div class="insp-head"><span class="tag t-ink">第 ③ 层 · 管执行</span><span class="real">engram · 静态 Rust CLI v0.0.6 · 约 1.5MB</span><h3>铁面图书管理员</h3></div>
+  <div class="insp-head"><span class="tag t-ink">第 ③ 层 · 管执行</span><span class="real">engram · 静态 Rust CLI v0.0.13 · 约 1.5MB</span><h3>铁面图书管理员</h3></div>
   <dl class="facts">
     <div><dt>现实比喻</dt><dd>铁面无私的图书管理员：不看面子只看规章——登记编号、查违禁品、按借阅额度配书，缺证件就不放行。</dd></div>
     <div><dt>负责什么</dt><dd>所有必须“每次都一样”的动作：可读文件名与抗冲突 ID、隐私门禁、原子发布、按预算挑选上下文、校验链接与 frontmatter、执行本机探针、给出明确退出码。</dd></div>
@@ -791,13 +792,13 @@ api_token   = <span class="c-err">"••••••"</span>  <span class="c-cm
       <li><span class="code t-terra">3</span><span class="txt">缺必需回执 <code>MISSING_REQUIRED_RECORD</code><small><code>--require</code> 的记录既没加载、也没被已加载文档 <code>incorporates</code> 涵盖</small></span></li>
       <li><span class="code t-terra">4</span><span class="txt">缺本机能力或探针失败 · Fail-Closed<small><code>--strict-caps</code> 下 <code>UNRESOLVED_CAPABILITY</code> / <code>PROBE_FAILED</code>；与 3 同时出现时优先返回 3</small></span></li>
     </ul>
-    <h4>v0.0.6 关键保护</h4>
+    <h4>v0.0.13 关键保护与三方边界</h4>
     <ul class="plain">
-      <li><strong>默认预算 <code>28000</code> 字符：</strong>发生裁剪时显著告警并建议 <code>--budget</code>。</li>
-      <li><strong><code>merge</code> 保留 <code>0600</code> 权限：</strong>追加内容不会把私密文件权限放宽。</li>
-      <li><strong><code>bind --summary</code> 写入期即检查：</strong>必须单行且 <code>≤160</code> 字符，越界按退出码 <code>2</code> 拦截。</li>
-      <li><strong><code>PROBE_OK</code> 只代表探针退出码：</strong>即你配置的探针命令返回 0，不夸大为“功能全对”。</li>
-      <li><strong><code>PORTABLE_ONLY</code>：</strong><code>requires_local: false</code> 的纯文档能力未绑本机时只做标记，不触发失败。</li>
+      <li><strong>做减法 · 删除伪语义冲突检测：</strong>保留 JSON <code>conflicts: []</code> 兼容字段，不再靠词面极性猜矛盾；<code>conflicts=0</code> / <code>check=0</code> / <code>inbox=0</code> <strong>只代表结构合规，不代表自然语言零矛盾</strong>。</li>
+      <li><strong>回执带 <code>inbox_pending</code> 与项目子笔记预览：</strong>未命中 facet 的当前项目子笔记仍会附 <code>facets</code> 出现在 <code>Candidate Previews</code>；<code>inbox</code> 不再把异质反馈硬塞进 <code>CORE.md</code>。</li>
+      <li><strong>三方职责边界：</strong><strong>CLI</strong> 管确定性门禁、预算、纯链接与退出码；<strong>Agent</strong> 管语义裁决与“证据有界”写读；<strong>人类（Obsidian）</strong>拥有最终裁量权（写反的历史摘要不会自动自愈）。</li>
+      <li><strong>优雅退场 <code>status: archived</code>：</strong>直接改 YAML 即可退场过时或仅属代码仓的旧卡片——<code>context</code> 跳过、<code>inbox</code> 不计、<code>check</code> 仍校验链接，保留历史不默认删文件。</li>
+      <li><strong><code>PROBE_OK</code> 与 <code>PORTABLE_ONLY</code>：</strong><code>PROBE_OK</code> 只代表探针命令退出码为 0；<code>requires_local: false</code> 的纯文档能力在<strong>未绑定本机</strong>时标 <code>PORTABLE_ONLY</code> 不触发 <code>exit 4</code>（若本机已绑定且探针失败，仍会按 <code>PROBE_FAILED</code> 退出 4）。</li>
     </ul>
   </div>
 </template>
@@ -813,23 +814,23 @@ api_token   = <span class="c-err">"••••••"</span>  <span class="c-cm
     <div><dt>谁读写它</dt><dd>各家 Harness 读取；人类 / 维护者编写；<code>init</code> 生成书房桥接文件。</dd></div>
   </dl>
   <div class="extra">
-    <h4>必须记下来的 6 类触发</h4>
+    <h4>核心写入准则：5 行陌生开发者判定法</h4>
     <ul class="plain">
-      <li><strong>pitfall 坑：</strong>反直觉的失败、工具链怪癖——写清 <em>症状 → 根因 → 已验证修复</em>。</li>
-      <li><strong>排障路径：</strong>可复用的排除顺序（不是原始日志）。</li>
-      <li><strong>feedback 纠正：</strong>你直接说“不是这样”。</li>
-      <li><strong>taste 品味：</strong>审美与工作流偏好。</li>
-      <li><strong>env 环境：</strong>非机密的主机 / 容器 / GUI 自动化发现。</li>
-      <li><strong>decision 决策：</strong>以后可能被重新争论的“为什么选 A 不选 B”。</li>
+      <li><strong>① 陌生开发者测试：</strong>从未见过所有者的同事为了正确修改该项目，是否<strong>必须</strong>知道它？是 → <strong>进代码仓</strong>。</li>
+      <li><strong>② 跨工具复用测试：</strong>否则，记下来能否避免所有者在 Codex / AGY / pi / dsh 间重复说明？是 → <strong>进书房</strong>；否 → 跳过。</li>
+      <li><strong>③ 按含义分抽屉：</strong><code>10-me/</code> 个人偏好 · <code>20-env/</code> 本机环境 · <code>30-craft/</code> 通用避坑 · <code>40-projects/&lt;slug&gt;/</code> 项目个人视图。</li>
+      <li><strong>④ <code>global</code> 反事实测试：</strong>换一个无关项目仍成立且值得默认加载吗？否则不要用 <code>global</code>。</li>
+      <li><strong>⑤ 证据有界 + 读全文：</strong>“能断网”≠“永远断网”；<code>summary:</code> 与预览仅供发现，应用约束前必读全文；历史摘要不会自动自愈。</li>
     </ul>
-    <h4><code>engram new</code> 精确文件名</h4>
+    <h4><code>engram new</code> 精确文件名（支持二级拆分）</h4>
     <table class="ftable">
       <thead><tr><th scope="col">类型</th><th scope="col">落盘位置</th></tr></thead>
       <tbody>
-        <tr><td><code>core</code></td><td><code>10-me/CORE.md</code></td></tr>
-        <tr><td><code>taste &lt;slug&gt;</code></td><td><code>10-me/taste-&lt;slug&gt;.md</code></td></tr>
-        <tr><td><code>capability &lt;slug&gt;</code></td><td><code>20-env/&lt;slug&gt;.md</code>（无 <code>cap-</code> 前缀）</td></tr>
-        <tr><td><code>craft &lt;slug&gt;</code></td><td><code>30-craft/&lt;slug&gt;.md</code>（无 <code>craft-</code> 前缀）</td></tr>
+        <tr><td><code>core</code></td><td><code>10-me/CORE.md</code>（薄索引）</td></tr>
+        <tr><td><code>taste</code></td><td><code>10-me/taste-&lt;slug&gt;.md</code> 或 <code>&lt;domain&gt;/&lt;topic&gt;.md</code></td></tr>
+        <tr><td><code>capability</code></td><td><code>20-env/&lt;slug&gt;.md</code> 或 <code>&lt;domain&gt;/&lt;topic&gt;.md</code></td></tr>
+        <tr><td><code>craft</code></td><td><code>30-craft/&lt;slug&gt;.md</code> 或 <code>&lt;domain&gt;/&lt;topic&gt;.md</code></td></tr>
+        <tr><td><code>note</code></td><td><code>40-projects/&lt;slug&gt;/&lt;topic&gt;.md</code>（必带 <code>--facets</code>）</td></tr>
       </tbody>
     </table>
     <h4>零管道人类回复规则（Zero-Plumbing）</h4>
@@ -842,26 +843,26 @@ api_token   = <span class="c-err">"••••••"</span>  <span class="c-cm
 </template>
 
 <template id="L5">
-  <div class="insp-head"><span class="tag t-terra">第 ⑤ 层 · 管团队</span><span class="real">managit 代码仓库 · docs/specs/</span><h3>公司项目档案柜</h3></div>
+  <div class="insp-head"><span class="tag t-terra">第 ⑤ 层 · 管团队</span><span class="real">任意项目代码仓库（与治理工具互不感知）</span><h3>公司项目档案柜</h3></div>
   <dl class="facts">
-    <div><dt>现实比喻</dt><dd>公司的项目档案柜：属于团队、跟着项目走，谁来接手都能直接翻阅，不需要你的私人书房。</dd></div>
-    <div><dt>负责什么</dt><dd>代码仓治理：仓库 <code>AGENTS.md</code>、<code>docs/specs/</code> 中已接受的长期产品规格（含 UI 规格，<strong>无 frontmatter</strong>）、路线图与 PR 流程。</dd></div>
+    <div><dt>现实比喻</dt><dd>公司的项目档案柜：属于团队、跟着项目走，谁来接手都能直接翻阅，不需要你的私人书房，也不关心你用哪套仓库管理工具。</dd></div>
+    <div><dt>负责什么</dt><dd>代码、测试、已接受的产品规格与项目架构约束——遵循该仓库自己的目录约定与文档语言（与书房的语言及元数据完全独立）。</dd></div>
     <div><dt>绝不做什么</dt><dd class="never">不存个人品味与主机拓扑；不要求协作者安装 engram；不被 engram 改写（<code>bind</code> 只写书房侧）。</dd></div>
-    <div><dt>为什么不能合并</dt><dd>仓库是共享的、要给没装 engram 的同事用；书房是私人的、跨项目的。混在一起：要么泄露隐私，要么同事收到一堆看不懂的 frontmatter。</dd></div>
-    <div><dt>磁盘路径</dt><dd><code>&lt;repo&gt;/AGENTS.md</code>、<code>&lt;repo&gt;/docs/specs/</code>；书房这一侧只有 <code>40-projects/</code> 下的 overlay。</dd></div>
-    <div><dt>谁读写它</dt><dd>团队成员与任意 AI；<code>managit</code> 负责初始化与文档漂移检查。只装 <code>managit</code> 就能完整接手。</dd></div>
+    <div><dt>为什么不能合并</dt><dd>仓库是共享的、要给没装 engram 的同事用；书房是私人的、跨项目的。两者互不感知、互不影响——即使不用任何书房工具，陌生同事也能无损接手仓库。</dd></div>
+    <div><dt>磁盘路径</dt><dd><code>&lt;repo&gt;/</code>（按仓库自身约定组织）；书房这一侧只有 <code>40-projects/&lt;slug&gt;/</code> 下的被动 overlay。</dd></div>
+    <div><dt>谁读写它</dt><dd>团队成员与任意 AI，使用该仓库自身选择的流程与工具（纯 Git 或任意治理方案均可）。</dd></div>
   </dl>
   <div class="extra">
-    <h4>三分法规则（Three-Way Classification）</h4>
+    <h4>陌生开发者判定准则（两步分流）</h4>
     <div class="cls">
-      <div><span>个人品味 · 主机拓扑 · 跨项目经验</span><span class="arrow">→</span><span><span class="tag t-sage">engram 书房</span></span></div>
-      <div><span>已接受的长期产品规格（含 UI 规格）</span><span class="arrow">→</span><span><span class="tag t-terra">仓库 docs/specs/ · 无 frontmatter</span></span></div>
-      <div><span>进行中的会话观察</span><span class="arrow">→</span><span><span class="tag t-indigo">00-inbox/atoms/ → incorporates 蒸馏</span></span></div>
+      <div><span>新开发者改代码<strong>必须知道</strong>的信息</span><span class="arrow">→</span><span><span class="tag t-terra">项目代码仓库（遵循仓内约定）</span></span></div>
+      <div><span>只为避免所有者跨工具重复说明的经验与偏好</span><span class="arrow">→</span><span><span class="tag t-sage">engram 书房（10 / 20 / 30 / 40）</span></span></div>
+      <div><span>会话中的临时观察（待筛选/蒸馏或归档）</span><span class="arrow">→</span><span><span class="tag t-indigo">00-inbox/atoms/ → 蒸馏或 status: archived</span></span></div>
     </div>
-    <h4>接手测试</h4>
+    <h4>独立接手测试</h4>
     <ul class="plain">
-      <li>新同事没有 engram、没有你的书房：clone 仓库 → 读 <code>AGENTS.md</code> 与 <code>docs/specs/</code> → 用 <code>managit</code> 跑文档检查 → 可以干活。</li>
-      <li>你的私人偏好不会混进他的上下文；他的仓库也不会被你的书房改写。</li>
+      <li>新同事没有 engram、没有你的书房：clone 仓库 → 按仓库自己的文档与测试工作 → 可以完整接手。</li>
+      <li>你的私人偏好不会混进他的上下文；他的仓库也不会被你的书房改写；engram 也不依赖任何特定仓库治理工具。</li>
     </ul>
   </div>
 </template>
@@ -932,7 +933,7 @@ api_token   = <span class="c-err">"••••••"</span>  <span class="c-cm
       title: '场景 B：跨 Harness 审美复核（例 2）',
       sub: 'AGY 定下的审美，Codex 零翻文件就能精准复核',
       color: 'indigo',
-      actors: [['AGY','写网页'],['engram','Rust CLI'],['书房','Vault'],['Codex','gpt-6-astra'],['代码仓','docs/specs/']],
+      actors: [['AGY','写网页'],['engram','Rust CLI'],['书房','Vault'],['Codex','gpt-6-astra'],['代码仓','任意工具']],
       steps: [
         { t:'AGY 写网页 · 沟通审美', on:[0],
           body:'<p>你在 AGY 里做一个网页，来回沟通了审美：<strong>1px 细线卡片、禁阴影堆叠、徽章对比度 ≥ 4.5:1</strong>，并给了一张参考截图。</p>',
@@ -951,8 +952,8 @@ api_token   = <span class="c-err">"••••••"</span>  <span class="c-cm
           code: cmd('engram context --cwd . --facets ui,review --require obs-20261226-7f2kq1') + '\n<span class="c-ok">✓</span> required obs-20261226-7f2kq1 loaded\n  visual_ref 99-assets/ref-card.png · 1440×900 px\n<span class="c-cm"># Codex 审查结论</span>\n<span class="c-err">✕</span> Card 叠了 3 层 box-shadow → 违反“禁阴影堆叠”\n<span class="c-err">✕</span> 徽章文字对比度 3.9:1 → 低于 4.5:1',
           why:'--require 把“我以为它看到了”变成“CLI 证明它看到了”。' },
         { t:'定稿沉淀回代码仓', on:[3,4],
-          body:'<p>修好、你点头后，这条已接受的<strong>产品 UI 规格</strong>写进代码仓的 <code>docs/specs/</code>（纯 Markdown，无 frontmatter），由 <code>managit</code> 治理。</p><p>你的跨项目审美偏好仍留在书房；没装 engram 的同事读仓库就能照着做。</p>',
-          code:'<span class="c-cm"># 三分法落点</span>\n个人审美（跨项目）   → 书房 10-me/taste-ui-aesthetic.md\n本产品 UI 规格（已接受） → 仓库 docs/specs/ui-cards.md\n会话中的观察         → 00-inbox/atoms/ → 之后 incorporates 蒸馏',
+          body:'<p>修好、你点头后，这条已接受的<strong>产品 UI 规格</strong>按该仓库自己的文档约定写回代码仓。</p><p>你的跨项目审美偏好仍留在书房；没装 engram 的同事读仓库就能照着做，两者互不感知。</p>',
+          code:'<span class="c-cm"># 陌生开发者判定分流</span>\n个人审美（跨项目）         → 书房 10-me/taste-ui-aesthetic.md\n新同事改代码必须知道的规格 → 代码仓库（按该仓库自身约定）\n会话中的观察               → 00-inbox/atoms/ → 蒸馏或 status: archived',
           why:'产品规格属于团队与代码，个人品味属于你——各回各家。' }
       ]
     },
