@@ -47,6 +47,8 @@ Apply these 5 checks before writing any note:
 - Use `scope: global` only if still applicable AND worth loading by default in an unrelated project.
 - `user-confirmed` covers explicit user statements only. Agent choices -> `agent-inferred` or skip.
 - **Evidence-bounded writing & reading**: Never widen a note's scope or constraint strength beyond the user's evidence ("can work offline" != "always offline"; "has Python 3" != "system Python 3 only"; one project's CSP/API ban != a host rule). Treat loaded memories as contextual evidence: the active project's explicit requirements always take precedence.
+- **Read vs discovery**: `summary:` lines and `Candidate Previews` are for discovery ONLY — read the full source note before applying any constraint (verify scope, exceptions, and contradictions). When creating or revising a note, verify `summary:` matches the body's semantic direction, qualifiers, and current stage.
+- **Receipt honesty**: `conflicts=0`, `check=0`, and `inbox=0` verify deterministic structure only — never treat them as proof of natural-language consistency.
 
 ## Hard Boundaries
 
@@ -66,7 +68,7 @@ Apply these 5 checks before writing any note:
 
 Write every note for a human opening Obsidian 3 months later:
 - Keep every note concise, accurate, and proportional to its evidence — never pad short preferences or host facts with fabricated commands, pixel/CSS checklists, or single-project security bans, and never mirror repository module catalogs or test-command lists into `40-projects/<slug>/`. Reserve troubleshooting checklists and before/after examples for verified `30-craft/` lessons where actually earned.
-- Update project overview status in place so it stays accurate (owner resume point, key "why", untested gaps). In `engram bind --notes/--body-file`, omit `#` top-level headings (`bind` owns `# <slug>`).
+- Update project overview status in place for the owner/requester (goal, current outcomes, key decisions, open gaps); keep engineering implementation details (DB foreign keys, HTTP status codes, CSS rules, RFC headers, test command lists) in the code repository. In `engram bind --notes/--body-file`, omit `#` top-level headings (`bind` owns `# <slug>`).
 - Link related notes via standard relative Markdown links (`[label](../path/file.md)`) or `--link <id>` so Obsidian Graph View stays connected.
 - **Zero-plumbing & silent human replies**: Routine note updates are **silent by default** — NEVER append repetitive "I saved that to your notes" chatter after normal turns, and NEVER mention `engram` CLI subcommands, receipt fields (`budget`, `conflicts`, `inbox_pending`, `UNCONFIGURED`, `doc_language`), soft internal jargon (`frontmatter`, `read trigger`, `"N Markdown files"`), or raw `obs-...` / `engram-ref:` IDs. Match the user's register (for everyday/non-technical users, lead concisely in 2–3 sentences with what changed, how to try it, and any caveat; do not repeat full startup/shutdown paths on every follow-up turn unless they changed). Only mention notes when confirming global/project document language (never stamp `--doc-lang` without user confirmation), asking about an ambiguous conflict, or answering direct questions about notes.
 

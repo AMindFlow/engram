@@ -163,11 +163,15 @@ fn insert_append_before_related(body: &str, addition: &str) -> Result<String> {
     }
 }
 
-fn merge_links_into_body(body: &mut String, links: &[(String, String, String)]) -> Result<()> {
+fn merge_links_into_body(
+    body: &mut String,
+    links: &[(String, String)],
+    is_zh: bool,
+) -> Result<()> {
     let (related_idx, existing_dests) = analyze_body_structure(body)?;
-    let missing: Vec<(String, String, String)> = links
+    let missing: Vec<(String, String)> = links
         .iter()
-        .filter(|(_, rel, _)| !existing_dests.contains(rel.as_str()))
+        .filter(|(_, rel)| !existing_dests.contains(rel.as_str()))
         .cloned()
         .collect();
     if missing.is_empty() {
@@ -184,15 +188,11 @@ fn merge_links_into_body(body: &mut String, links: &[(String, String, String)]) 
         if !body.is_empty() {
             body.push('\n');
         }
-        body.push_str("## Related\n");
+        body.push_str(if is_zh { "## 相关笔记\n" } else { "## Related\n" });
     }
-    for (id, rel, summary) in missing {
+    for (id, rel) in missing {
         let label = escape_md_label(&id);
-        if summary.is_empty() {
-            body.push_str(&format!("- [{label}]({rel})\n"));
-        } else {
-            body.push_str(&format!("- [{label}]({rel}) — {summary}\n"));
-        }
+        body.push_str(&format!("- [{label}]({rel})\n"));
     }
     Ok(())
 }
@@ -382,7 +382,10 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
     }
     if !explicit_links.is_empty() {
         let links = resolve_related_links(&vault, &doc.rel_path, target_id, &explicit_links, &[])?;
-        merge_links_into_body(&mut body, &links)?;
+        let is_zh = crate::bind::is_chinese_lang(
+            crate::init::extract_global_vault_language(&vault.root_files).as_deref(),
+        );
+        merge_links_into_body(&mut body, &links, is_zh)?;
     }
 
     let header = patch_frontmatter_header(&raw_lines, body_start, &updates)?;

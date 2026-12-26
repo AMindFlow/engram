@@ -36,7 +36,7 @@ Run `engram <cmd> --help` for full flag details.
    ```
    - Use `--project <slug|id>` for `type: infra` overlays or explicit selection (missing/ambiguous exits `2`).
    - Exit `3` (`MISSING_REQUIRED_RECORD`) or exit `4` with `--strict-caps` (`UNRESOLVED_CAPABILITY` / `PROBE_FAILED`): stop the dependent operation and report the gap. Pure-doc capabilities with `requires_local: false` report `PORTABLE_ONLY`.
-   - `engram context` surfaces loaded evidence with `authority` and `created`/`updated` dates (plus unloaded project sub-notes under `Candidate Previews` with their `facets` and summary). Adjudicate semantic conflicts and recency directly from loaded evidence.
+   - `engram context` surfaces loaded evidence with `authority` and `created` dates (plus unloaded project sub-notes, capabilities, and craft under `Candidate Previews`). `summary:` lines and `Candidate Previews` are discovery pointers ONLY — read the full source note before applying any constraint (check scope, exceptions, and contradictions). Adjudicate conflicts directly from loaded evidence; `conflicts=0` / `check=0` / `inbox=0` verify structure only, not natural-language consistency.
    - Ordinary prose Markdown links inside loaded notes are for human Obsidian discovery ONLY — never auto-traverse them into agent context.
 
 2. **Capture observation** (keep detail proportional to evidence — never pad short preferences, and include symptom/cause/fix for verified pitfalls):
@@ -57,7 +57,7 @@ Run `engram <cmd> --help` for full flag details.
    ```sh
    engram bind <slug> [--cwd <repo-path>] [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"] [--doc-lang "<language>"] [--notes "<text>" | --body-file <path>] [--update]
    ```
-   - Prefer `--update` when refreshing bindings or `match:` to preserve custom prose outside the `<!-- engram:bindings:start/end -->` block. `bind` owns `# <slug>`, so start `--notes`/`--body-file` at `##` (no duplicate H1). Keep project overview status current in place (resume point, key "why", untested gaps — never mirror repo module catalogs or test-command lists). `--update --summary` updates frontmatter `summary:` and refreshes the matching default summary line right below `# <slug>` while preserving custom prose.
+   - Prefer `--update` when refreshing bindings or `match:` to preserve custom prose outside the `<!-- engram:bindings:start/end -->` block. `bind` owns `# <slug>`, so start `--notes`/`--body-file` at `##` (no duplicate H1). Keep project overview owner-facing and current in place (goal, current outcomes, key decisions, open gaps — keep DB foreign keys, HTTP status codes, CSS details, RFC headers, and test-command lists in the repo). `--update --summary` updates frontmatter `summary:` and refreshes the matching default summary line right below `# <slug>` while preserving custom prose.
 
 5. **Inspect backlog & validate**:
    ```sh
@@ -68,7 +68,7 @@ Run `engram <cmd> --help` for full flag details.
 
 ## 4. Revision, Distillation & Retirement Lifecycle
 
-- **Scope-bound in-place revision (intent over authorship)**: *An explicit user correction authorizes minimal in-place revision of the superseded statements within the same scope (same topic, same scope, clearly superseding the old rule). Preserve unrelated text and human annotations. Ask before ambiguous or broader changes.*
+- **Scope-bound in-place revision (intent over authorship)**: *An explicit user correction authorizes minimal in-place revision of the superseded statements within the same scope (same topic, same scope, clearly superseding the old rule). Preserve unrelated text and human annotations. Ask before ambiguous or broader changes.* Whenever creating or editing a note, verify `summary:` matches the body's semantic polarity, qualifiers, and current stage.
 - **Two upkeep triggers**:
   1. When the user explicitly corrects a loaded curated rule, revise the superseded clause in place immediately — don't just append a contradictory atom.
   2. At natural task wrap-up, when new memories were added or the context receipt shows `inbox_pending > 0`, silently run `engram inbox` and triage only items with clear evidence (update/split a focused topic doc with `incorporates:`, set `status: archived`, or keep observing). Do not force pending to zero and never dump heterogeneous atoms into `10-me/CORE.md`.

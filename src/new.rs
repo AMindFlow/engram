@@ -244,7 +244,10 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
     }
     if !explicit_links.is_empty() {
         let related = resolve_related_links(&vault, &rel_str, &id, &explicit_links, &[])?;
-        append_related_section(&mut body, &related);
+        let is_zh = crate::bind::is_chinese_lang(
+            crate::init::extract_global_vault_language(&vault.root_files).as_deref(),
+        );
+        append_related_section(&mut body, &related, is_zh);
     }
 
     let inferred_id = crate::vault::path_inferred_id(&rel_str, &cfg.vault_config, kind);

@@ -70,7 +70,7 @@ fn find_standalone_marker_pair(lines: &[&str]) -> Result<Option<(usize, usize)>>
     }
 }
 
-fn is_chinese_lang(lang: Option<&str>) -> bool {
+pub(crate) fn is_chinese_lang(lang: Option<&str>) -> bool {
     let Some(s) = lang else { return false };
     let lower = s.trim().to_ascii_lowercase();
     s.contains("中文")
@@ -110,15 +110,10 @@ fn render_bindings_block(
         parts.push(if is_zh { "## 本机环境能力" } else { "## Local Capabilities" }.to_string());
         for cap_id in caps {
             if let Some(doc) = vault.find_unique(cap_id).filter(|d| d.active()) {
+                validate_text_field(&format!("path of linked doc '{cap_id}'"), &doc.rel_path)?;
                 let rel = encode_md_destination(&rel_markdown_path(from_rel, &doc.rel_path));
                 let label = escape_md_label(cap_id);
-                let summary = doc.meta.summary.as_deref().unwrap_or("");
-                if !summary.is_empty() {
-                    validate_text_field(&format!("summary of linked doc '{cap_id}'"), summary)?;
-                    parts.push(format!("- [{label}]({rel}) — {summary}"));
-                } else {
-                    parts.push(format!("- [{label}]({rel})"));
-                }
+                parts.push(format!("- [{label}]({rel})"));
             } else {
                 let bare = cap_id.strip_prefix("cap-").unwrap_or(cap_id);
                 parts.push(format!(
@@ -132,15 +127,10 @@ fn render_bindings_block(
         parts.push(if is_zh { "## 适用的个人偏好与经验" } else { "## Applied Taste & Craft" }.to_string());
         for app_id in applies {
             if let Some(doc) = vault.find_unique(app_id).filter(|d| d.active()) {
+                validate_text_field(&format!("path of linked doc '{app_id}'"), &doc.rel_path)?;
                 let rel = encode_md_destination(&rel_markdown_path(from_rel, &doc.rel_path));
                 let label = escape_md_label(app_id);
-                let summary = doc.meta.summary.as_deref().unwrap_or("");
-                if !summary.is_empty() {
-                    validate_text_field(&format!("summary of linked doc '{app_id}'"), summary)?;
-                    parts.push(format!("- [{label}]({rel}) — {summary}"));
-                } else {
-                    parts.push(format!("- [{label}]({rel})"));
-                }
+                parts.push(format!("- [{label}]({rel})"));
             } else {
                 parts.push(format!("- `{app_id}` _(not found in vault)_"));
             }

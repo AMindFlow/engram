@@ -1196,7 +1196,7 @@ fn opt_pass_4_readable_slugs_links_conflicts_inbox_and_hollow_checks() {
     assert!(!String::from_utf8_lossy(&chk_ben.stdout).contains("benign-comment.md"));
     fs::remove_file(vault.join("30-craft/benign-comment.md")).unwrap();
 
-    // (d) Encoded Markdown destination for space/#/( in linked doc path + secret rejection on linked summary.
+    // (d) Encoded Markdown destination for space/#/( in linked doc path + tainted target summary never copied into link.
     fs::write(vault.join("30-craft/notes (v1) #2.md"), "---\nid: craft-weird\nkind: craft\nsummary: Weird path doc\nread_when: [x]\n---\nContent.\n").unwrap();
     let weird = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=env", "--authority=user-confirmed", "--scope=global", "--summary", "Link weird filename", "--link", "craft-weird", "--body", "Body text."]).output().unwrap();
     assert_eq!(weird.status.code(), Some(0), "{weird:?}");
@@ -1205,9 +1205,18 @@ fn opt_pass_4_readable_slugs_links_conflicts_inbox_and_hollow_checks() {
 
     let fake_sec = format!("ghp_{}", "q".repeat(24));
     fs::write(vault.join("30-craft/tainted.md"), format!("---\nid: craft-tainted\nkind: craft\nsummary: \"Leak {fake_sec}\"\nread_when: [x]\n---\nBody.\n")).unwrap();
-    let rej = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=env", "--authority=user-confirmed", "--scope=global", "--summary", "Should fail link gate", "--link", "craft-tainted", "--body", "Body."]).output().unwrap();
-    assert_eq!(rej.status.code(), Some(1));
-    assert!(!String::from_utf8_lossy(&rej.stderr).contains(&fake_sec));
+    let ok_pure = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=env", "--authority=user-confirmed", "--scope=global", "--summary", "Pure link omits target summary", "--link", "craft-tainted", "--body", "Body."]).output().unwrap();
+    assert_eq!(ok_pure.status.code(), Some(0), "{ok_pure:?}");
+    let lp = String::from_utf8_lossy(&ok_pure.stdout).lines().find_map(|l| l.strip_prefix("path: ")).unwrap().trim().to_string();
+    let ltxt = fs::read_to_string(vault.join(&lp)).unwrap();
+    assert!(ltxt.contains("[craft-tainted](../../30-craft/tainted.md)") && !ltxt.contains(&fake_sec), "{ltxt}");
+    let tainted_path = format!("30-craft/{fake_sec}.md");
+    fs::write(vault.join(&tainted_path), "---\nid: craft-tainted-path\nkind: craft\nsummary: Clean\nread_when: [x]\n---\nBody.\n").unwrap();
+    let rej_path = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=env", "--authority=user-confirmed", "--scope=global", "--summary", "Should fail tainted path", "--link", "craft-tainted-path", "--body", "Body."]).output().unwrap();
+    assert_eq!(rej_path.status.code(), Some(1));
+    assert!(!String::from_utf8_lossy(&rej_path.stderr).contains(&fake_sec));
+    fs::remove_file(vault.join("30-craft/tainted.md")).unwrap();
+    fs::remove_file(vault.join(&tainted_path)).unwrap();
 }
 
 #[test]
@@ -2018,4 +2027,77 @@ fn opt_pass_11_language_audience_split_and_trailing_punct() {
     let sec_out = f.cli().env("MY_TEST_API_TOKEN", secret_val).args(["doctor", "--config", cfg_en.to_str().unwrap()]).output().unwrap();
     let sec_txt = String::from_utf8_lossy(&sec_out.stdout).to_string();
     assert!(sec_txt.contains("global doc language: UNCONFIGURED") && !sec_txt.contains("example-lang-secret"), "{sec_txt}");
+}
+
+#[test]
+fn opt_pass_12_pure_links_and_localized_related_headings() {
+    let f = TempFixture::new();
+    let v_zh = f.0.join("v-zh");
+    let cfg_zh = f.0.join("cfg-zh.toml");
+    let v_en = f.0.join("v-en");
+    let cfg_en = f.0.join("cfg-en.toml");
+    let repo = f.0.join("app");
+    fs::create_dir_all(&repo).unwrap();
+
+    // Chinese vault: bind, capture --link, new --link, merge --link emit pure links + `## 相关笔记`.
+    assert!(f.cli().args(["init", "--target", v_zh.to_str().unwrap(), "--obsidian", "--lang", "简体中文"]).output().unwrap().status.success());
+    fs::write(&cfg_zh, format!("host = \"h12-zh\"\ndefault_vault = {:?}\n", v_zh.to_str().unwrap())).unwrap();
+    assert!(f.cli().args(["new", "capability", "mac-env", "--config", cfg_zh.to_str().unwrap(), "--facets", "env", "--summary", "旧摘要不应被复制", "--body", "本机说明。"]).output().unwrap().status.success());
+    assert!(f.cli().args(["new", "taste", "ui-style", "--config", cfg_zh.to_str().unwrap(), "--facets", "ui", "--summary", "另一条不应复制的摘要", "--body", "紧凑深色。"]).output().unwrap().status.success());
+
+    assert!(f.cli().args(["bind", "proj-one", "--cwd", repo.to_str().unwrap(), "--config", cfg_zh.to_str().unwrap(), "--doc-lang", "English", "--cap", "cap-mac-env", "--apply", "taste-ui-style", "--summary", "示例项目"]).output().unwrap().status.success());
+    let btxt = fs::read_to_string(v_zh.join("40-projects/proj-one/README.md")).unwrap();
+    assert!(btxt.contains("- [cap-mac-env](../../20-env/mac-env.md)\n"), "{btxt}");
+    assert!(btxt.contains("- [taste-ui-style](../../10-me/taste-ui-style.md)\n"), "{btxt}");
+    assert!(!btxt.contains("旧摘要不应被复制") && !btxt.contains("另一条不应复制的摘要"), "{btxt}");
+
+    let cap_zh = f.cli().args(["capture", "--config", cfg_zh.to_str().unwrap(), "--category=feedback", "--authority=user-confirmed", "--scope=global", "--facets=ui", "--link", "taste-ui-style", "--summary", "反馈测试", "--body", "验证中文相关笔记。"]).output().unwrap();
+    let cap_path = String::from_utf8_lossy(&cap_zh.stdout).lines().find_map(|l| l.strip_prefix("path: ")).unwrap().trim().to_string();
+    let cap_txt = fs::read_to_string(v_zh.join(&cap_path)).unwrap();
+    assert!(cap_txt.contains("## 相关笔记\n- [taste-ui-style](../../10-me/taste-ui-style.md)\n"), "{cap_txt}");
+    assert!(!cap_txt.contains("## Related") && !cap_txt.contains("另一条不应复制的摘要"), "{cap_txt}");
+
+    assert!(f.cli().args(["new", "craft", "pure-links", "--config", cfg_zh.to_str().unwrap(), "--facets", "ui", "--link", "taste-ui-style", "--summary", "纯链接经验", "--body", "正文中不含复制摘要。"]).output().unwrap().status.success());
+    let craft_txt = fs::read_to_string(v_zh.join("30-craft/pure-links.md")).unwrap();
+    assert!(craft_txt.contains("## 相关笔记\n- [taste-ui-style](../10-me/taste-ui-style.md)\n"), "{craft_txt}");
+    assert!(!craft_txt.contains("## Related") && !craft_txt.contains("另一条不应复制的摘要"), "{craft_txt}");
+
+    // Merge --link preserves existing legacy `— old summary` line without duplicating link, and appends new pure link cleanly.
+    fs::write(
+        v_zh.join("30-craft/legacy-links.md"),
+        "---\nsummary: 存量链接去重\nfacets: [ui]\n---\n正文。\n\n## 相关笔记\n- [taste-ui-style](../10-me/taste-ui-style.md) — 历史旧摘要\n",
+    ).unwrap();
+    assert!(f.cli().args(["merge", "craft-legacy-links", "--config", cfg_zh.to_str().unwrap(), "--link", "taste-ui-style,cap-mac-env"]).output().unwrap().status.success());
+    let leg_txt = fs::read_to_string(v_zh.join("30-craft/legacy-links.md")).unwrap();
+    assert_eq!(leg_txt.matches("../10-me/taste-ui-style.md").count(), 1, "{leg_txt}");
+    assert!(leg_txt.contains("- [cap-mac-env](../20-env/mac-env.md)\n") && !leg_txt.contains("旧摘要不应被复制"), "{leg_txt}");
+
+    // English/TBD vault emits `## Related` with pure links (no copied summary).
+    assert!(f.cli().args(["init", "--target", v_en.to_str().unwrap(), "--obsidian"]).output().unwrap().status.success());
+    fs::write(&cfg_en, format!("host = \"h12-en\"\ndefault_vault = {:?}\n", v_en.to_str().unwrap())).unwrap();
+    assert!(f.cli().args(["new", "taste", "en-ui", "--config", cfg_en.to_str().unwrap(), "--facets", "ui", "--summary", "Do not copy me", "--body", "Compact dark."]).output().unwrap().status.success());
+    assert!(f.cli().args(["new", "craft", "en-craft", "--config", cfg_en.to_str().unwrap(), "--facets", "ui", "--link", "taste-en-ui", "--summary", "Pure link en", "--body", "Body."]).output().unwrap().status.success());
+    let en_txt = fs::read_to_string(v_en.join("30-craft/en-craft.md")).unwrap();
+    assert!(en_txt.contains("## Related\n- [taste-en-ui](../10-me/taste-en-ui.md)\n") && !en_txt.contains("Do not copy me"), "{en_txt}");
+
+    // Still zero `managit` coupling in product template and SKILL.md.
+    let agents_zh = fs::read_to_string(v_zh.join("AGENTS.md")).unwrap();
+    let skill_md = fs::read_to_string(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("skills/engram/SKILL.md")).unwrap();
+    assert!(!agents_zh.to_ascii_lowercase().contains("managit"));
+    assert!(!skill_md.to_ascii_lowercase().contains("managit"));
+
+    // Codex review P1 regression: `bind` rejects token-bearing target filenames for both `--cap` and `--apply`.
+    let tok = format!("ghp_{}", "b".repeat(24));
+    let bad_cap = v_zh.join(format!("20-env/{tok}.md"));
+    let bad_taste = v_zh.join(format!("10-me/{tok}-ui.md"));
+    fs::write(&bad_cap, "---\nid: cap-bad-path\nsummary: Clean\nfacets: [env]\n---\nBody.\n").unwrap();
+    fs::write(&bad_taste, "---\nid: taste-bad-path\nsummary: Clean\nfacets: [ui]\n---\nBody.\n").unwrap();
+    for flag in ["--cap", "--apply"] {
+        let target_id = if flag == "--cap" { "cap-bad-path" } else { "taste-bad-path" };
+        let res = f.cli().args(["bind", "proj-bad-link", "--type", "infra", "--config", cfg_zh.to_str().unwrap(), flag, target_id, "--summary", "坏路径测试"]).output().unwrap();
+        assert_eq!(res.status.code(), Some(1), "{flag}: {res:?}");
+        assert!(!String::from_utf8_lossy(&res.stderr).contains(&tok), "{flag}: {res:?}");
+    }
+    fs::remove_file(bad_cap).unwrap();
+    fs::remove_file(bad_taste).unwrap();
 }

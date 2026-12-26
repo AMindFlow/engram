@@ -181,7 +181,7 @@ pub(crate) fn resolve_related_links(
     self_id: &str,
     explicit_ids: &[String],
     auto_ids: &[String],
-) -> Result<Vec<(String, String, String)>> {
+) -> Result<Vec<(String, String)>> {
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     for id in explicit_ids {
@@ -196,10 +196,8 @@ pub(crate) fn resolve_related_links(
             Some(idxs) => {
                 let doc = &vault.docs[idxs[0]];
                 let rel = encode_md_destination(&rel_markdown_path(from_rel, &doc.rel_path));
-                let summary = doc.meta.summary.clone().unwrap_or_default();
                 validate_text_field(&format!("linked doc '{id}' path"), &doc.rel_path)?;
-                validate_text_field(&format!("linked doc '{id}' summary"), &summary)?;
-                out.push((id.clone(), rel, summary));
+                out.push((id.clone(), rel));
             }
         }
     }
@@ -209,17 +207,12 @@ pub(crate) fn resolve_related_links(
         }
         if let Some(doc) = vault.find_unique(id).filter(|d| d.active()) {
             let rel = encode_md_destination(&rel_markdown_path(from_rel, &doc.rel_path));
-            let summary = doc.meta.summary.clone().unwrap_or_default();
-            if find_secret(&doc.rel_path)
-                || has_home_path(&doc.rel_path)
-                || find_secret(&summary)
-                || has_home_path(&summary)
-            {
+            if find_secret(&doc.rel_path) || has_home_path(&doc.rel_path) {
                 return Err(format!(
-                    "auto-linked doc '{id}' contains potential secret or hardcoded home path; clean it before capturing"
+                    "auto-linked doc '{id}' path contains potential secret or hardcoded home path; clean it before capturing"
                 ));
             }
-            out.push((id.clone(), rel, summary));
+            out.push((id.clone(), rel));
         }
     }
     Ok(out)
@@ -227,11 +220,12 @@ pub(crate) fn resolve_related_links(
 
 pub(crate) fn append_related_section(
     body: &mut String,
-    links: &[(String, String, String)],
+    links: &[(String, String)],
+    is_zh: bool,
 ) {
-    let missing: Vec<&(String, String, String)> = links
+    let missing: Vec<&(String, String)> = links
         .iter()
-        .filter(|(_, rel, _)| !body.contains(rel.as_str()))
+        .filter(|(_, rel)| !body.contains(rel.as_str()))
         .collect();
     if missing.is_empty() {
         return;
@@ -242,14 +236,10 @@ pub(crate) fn append_related_section(
     if !body.is_empty() {
         body.push('\n');
     }
-    body.push_str("## Related\n");
-    for (id, rel, summary) in missing {
+    body.push_str(if is_zh { "## 相关笔记\n" } else { "## Related\n" });
+    for (id, rel) in missing {
         let label = escape_md_label(id);
-        if summary.is_empty() {
-            body.push_str(&format!("- [{label}]({rel})\n"));
-        } else {
-            body.push_str(&format!("- [{label}]({rel}) — {summary}\n"));
-        }
+        body.push_str(&format!("- [{label}]({rel})\n"));
     }
 }
 
@@ -495,7 +485,10 @@ pub(crate) fn run(args:&Args,config:&ResolvedConfig) -> Result<u8> {
         }
         s
     };
-    append_related_section(&mut rendered_body, &related);
+    let is_zh = crate::bind::is_chinese_lang(
+        crate::init::extract_global_vault_language(&vault.root_files).as_deref(),
+    );
+    append_related_section(&mut rendered_body, &related, is_zh);
 
     let mut text = format!("---\nsummary: {}\nauthority: {authority}\n", quote_yaml_scalar(summary));
     if scope != "global" {
