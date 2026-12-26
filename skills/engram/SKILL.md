@@ -56,10 +56,20 @@ Treat any `engram` vault purely as an additional managed local directory (the us
      [--requires-local] \
      [--body-file <path> | --body "<complete Markdown content>"]
    ```
-   - Pass `--body` or `--body-file` with real content right away so `engram check --strict` passes (hollow curated notes and unfilled scaffold comments trigger warnings in `check --strict`).
+   - Pass `--body-file` (prefer single-quoted heredocs `<<'EOF'` so shells like `zsh` never expand Markdown backticks/`$`) or `--body` with real content right away so `engram check --strict` passes.
    - Use `--incorporates <obs-id[,obs-id]>` during distillation to suppress raw atoms deterministically even across out-of-order syncs.
+   - **Exact filename mapping** (never guess prefixed filenames when linking!): `core` -> `10-me/CORE.md`, `taste <slug>` -> `10-me/taste-<slug>.md`, `capability <slug>` -> `20-env/<slug>.md` (NO `cap-` prefix), `craft <slug>` -> `30-craft/<slug>.md` (NO `craft-` prefix). Prefer `--link <id>` or read the printed `path:`.
 
-5. **Bind or update a repo/infra overlay passively** (NEVER writes inside the target repo):
+5. **Merge incremental updates into an existing curated note** (lossless prose & metadata):
+   ```sh
+   engram merge <target-id> \
+     [--summary "<text>"] [--facets <csv>] [--read-when <item[,item]>] \
+     [--incorporates <obs-ids>] [--supersedes <ids>] [--link <id[,id]>] \
+     [--append-file <path> | --append "<markdown>"]
+   ```
+   - Preserves all existing frontmatter and human prose verbatim, inserts appended Markdown right before a trailing `## Related` / `## Related Notes` / `## Related Reading` section, merges encoded cross-links cleanly, and refuses symlinks/inactive/unknown-key docs.
+
+6. **Bind or update a repo/infra overlay passively** (NEVER writes inside the target repo):
    ```sh
    engram bind <slug> [--cwd <repo-path>] [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"] [--notes "<text>" | --body-file <path>] [--update]
    ```
@@ -89,10 +99,14 @@ Humans rarely say "capture an atom" or "run a distillation pass" — recognize i
 - When the user naturally asks to **"organize / tidy up notes for Obsidian"** OR when `engram inbox` flags clusters `[READY_TO_DISTILL]` (`>= 3` atoms), distill them into cohesive, cross-linked curated docs (`10-me/`, `20-env/`, `30-craft/`, `40-projects/`) with `incorporates: [<obs-ids>]` and update relevant `40-projects/<slug>/README.md` overlays via `bind --update --apply ... --cap ...`.
 - **Protection rule**: Never silently overwrite or delete existing human-edited curated notes in `10-me/`, `20-env/`, `30-craft/`, or `40-projects/` without user confirmation; create new notes or confirm before replacing human prose.
 
-## 4. Silent Chat Etiquette
+## 4. Silent Chat Etiquette (Zero-Plumbing Human Replies)
 
-- Do NOT dump internal `obs-...` IDs, `engram-ref:` lines, or "Vault Observations Recorded" footers into casual replies to a human who didn't ask about the vault.
-- Include `engram-ref:` IDs only when handing off explicitly to another harness/agent or when the user asks what was recorded.
+- When talking to a human developer who did NOT ask about `engram` internals, **NEVER** mention:
+  - `engram` CLI commands or flags (`check --strict`, `inbox`, `doctor`, `context`, `bind`, `merge`, `capture`, `new`)
+  - Context receipt metrics or internal states (`budget`, `conflicts=0`, `omitted_by_budget`, `missing_required`, `matched_project`, `RESOLVED_UNPROBED`, `distilled/suppressed`, `pending atoms`)
+  - Raw `obs-...` / `engram-ref:` IDs or "Vault Observations Recorded" footers
+- Even after organizing notes for Obsidian, reply purely in plain human language (e.g., *"Organized your notes into linked Obsidian reference docs covering your preferences, environment guides, and debugging playbooks"*).
+- Reserve `engram-ref:` IDs and receipts strictly for explicit cross-harness handoff blocks or when the user asks about the vault.
 
 ## 5. What Must Be Recorded (Mandatory Triggers)
 

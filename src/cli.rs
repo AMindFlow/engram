@@ -1,4 +1,4 @@
-use crate::{bind, capture, check, config, context, doctor, inbox, init, new, Result};
+use crate::{bind, capture, check, config, context, doctor, inbox, init, merge, new, Result};
 use std::{collections::BTreeMap, ffi::OsString};
 
 const COMMANDS: &[(&str, &str)] = &[
@@ -8,6 +8,7 @@ const COMMANDS: &[(&str, &str)] = &[
     ("init", "--target --obsidian! --allow-nonempty!"),
     ("bind", "--cwd --type --cap* --apply* --constraint* --summary --notes --body-file --update! --force!"),
     ("new", "--summary --facets --read-when* --requires-local! --body --body-file --incorporates* --supersedes* --visual-ref --link* --force!"),
+    ("merge", "--summary --facets --read-when* --incorporates* --supersedes* --link* --append --append-file"),
     ("doctor", "--probe! --strict-caps! --format"),
     ("inbox", "--format"),
 ];
@@ -33,10 +34,11 @@ impl Args {
     }
     fn help(&self, options: &str) {
         if self.command.is_empty() {
-            println!("Usage: engram [--vault PATH_OR_NAME] [--config PATH] <command> [options]\nCommands: context, capture, check, init (--target), bind, new, doctor, inbox");
+            println!("Usage: engram [--vault PATH_OR_NAME] [--config PATH] <command> [options]\nCommands: context, capture, check, init (--target), bind, new, merge, doctor, inbox");
         } else {
             let positional = match self.command.as_str() {
                 "bind" => " <slug>",
+                "merge" => " <target-id>",
                 "new" => " <core|taste|capability|craft|draft|brief> <slug>",
                 _ => "",
             };
@@ -64,6 +66,9 @@ impl Args {
                     _ => "",
                 };
                 println!("  {name}{value}{repeat}");
+            }
+            if self.command == "new" {
+                println!("Paths: core -> 10-me/CORE.md | taste <slug> -> 10-me/taste-<slug>.md | capability <slug> -> 20-env/<slug>.md | craft <slug> -> 30-craft/<slug>.md");
             }
             if self.command != "init" { println!("  --vault <PATH_OR_NAME>  --config <PATH>"); }
         }
@@ -101,7 +106,7 @@ impl Args {
                     args.command = token;
                     continue;
                 }
-            } else if args.command == "bind" && (end_of_opts || !token.starts_with('-')) && args.slug.is_empty() {
+            } else if matches!(args.command.as_str(), "bind" | "merge") && (end_of_opts || !token.starts_with('-')) && args.slug.is_empty() {
                 args.slug = token;
                 continue;
             } else if args.command == "new" && (end_of_opts || !token.starts_with('-')) && args.new_kind.is_empty() {
@@ -138,7 +143,7 @@ impl Args {
                     Some(v) => v,
                     None => input.next().ok_or_else(|| format!("missing value for {opt_name}"))??,
                 };
-                if value.trim().is_empty() && !matches!(opt_name, "--body" | "--notes") {
+                if value.trim().is_empty() && !matches!(opt_name, "--body" | "--notes" | "--append") {
                     return Err(format!("missing value for {opt_name}"));
                 }
                 value
@@ -153,6 +158,7 @@ impl Args {
             }
             "capture" => &["--category", "--authority", "--scope", "--summary"],
             "bind" if args.slug.is_empty() => return Err("bind requires a slug".into()),
+            "merge" if args.slug.is_empty() => return Err("merge requires a target ID".into()),
             "new" if args.new_kind.is_empty() || args.slug.is_empty() => {
                 return Err("new requires <kind> <slug> (kinds: core, taste, capability, craft, draft, brief)".into())
             }
@@ -163,6 +169,7 @@ impl Args {
         }
         if args.flag("--body") && args.flag("--body-file") { return Err("choose --body or --body-file".into()); }
         if args.flag("--notes") && args.flag("--body-file") { return Err("choose --notes or --body-file".into()); }
+        if args.flag("--append") && args.flag("--append-file") { return Err("choose --append or --append-file".into()); }
         if args.flag("--update") && args.flag("--force") { return Err("choose --update or --force, not both".into()); }
         if let Some(format) = args.get("--format") {
             let primary = if args.command == "context" { "md" } else { "text" };
@@ -253,6 +260,7 @@ pub fn run(input: impl Iterator<Item=OsString>) -> u8 {
         "check" => check::run(&args, &config),
         "bind" => bind::run(&args, &config),
         "new" => new::run(&args, &config),
+        "merge" => merge::run(&args, &config),
         "doctor" => doctor::run(&args, &config),
         "inbox" => inbox::run(&args, &config),
         _ => unreachable!(),

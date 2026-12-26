@@ -18,7 +18,7 @@
 - `version = 1`；不匹配版本按退出码 `2` Fail-Closed。
 - `[roles]` 定义 9 个逻辑角色默认映射：`atoms` (`00-inbox/atoms`)、`captures` (`00-inbox/captures`)、`me` (`10-me`)、`env` (`20-env`)、`craft` (`30-craft`)、`projects` (`40-projects`)、`workbench` (`50-workbench`)、`archive` (`90-archive`)、`assets` (`99-assets`)。
 - `[ignore].dirs` 与内置保护角色（`captures`、`archive`、`assets`）及 `.git`、`.obsidian`、`.trash` 一律跳过索引。
-- `[budgets]` 定义软行数阈值与默认上下文字符预算。
+- `[budgets]` 定义软行数阈值与默认上下文字符预算（`atom_lines = 100`，`default_context_chars = 28000`）。
 
 ## 4. 受管文档 Frontmatter
 

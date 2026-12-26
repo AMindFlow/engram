@@ -205,6 +205,18 @@ fn polarity_flags(summary: &str) -> (bool, bool) {
     (has_neg, has_pos)
 }
 
+fn scope_own_tokens(scope: &str) -> BTreeSet<String> {
+    let raw = scope
+        .strip_prefix("cap:")
+        .map(|s| s.strip_prefix("cap-").unwrap_or(s))
+        .or_else(|| {
+            scope
+                .strip_prefix("repo:")
+                .map(|s| s.strip_prefix("proj-").unwrap_or(s))
+        });
+    raw.map(subject_tokens).unwrap_or_default()
+}
+
 fn is_likely_conflict(da: &VaultDoc, db: &VaultDoc) -> bool {
     // Always flag explicit authority tension (user-confirmed vs agent-inferred).
     if da.meta.authority != db.meta.authority {
@@ -212,8 +224,23 @@ fn is_likely_conflict(da: &VaultDoc, db: &VaultDoc) -> bool {
     }
     let sa = da.meta.summary.as_deref().unwrap_or("");
     let sb = db.meta.summary.as_deref().unwrap_or("");
-    let ta = subject_tokens(sa);
-    let tb = subject_tokens(sb);
+    let ta_full = subject_tokens(sa);
+    let tb_full = subject_tokens(sb);
+    let scope_str = da.meta.scope.as_deref().unwrap_or("");
+    let (neg_a, pos_a) = polarity_flags(sa);
+    let (neg_b, pos_b) = polarity_flags(sb);
+    let opposing = (neg_a && pos_b) || (pos_a && neg_b);
+    // Retain full subject overlap (incl. scope words like "docker") for explicit opposing rules.
+    if opposing && ta_full.intersection(&tb_full).next().is_some() {
+        return true;
+    }
+    let mut ta = ta_full;
+    let mut tb = tb_full;
+    let scope_toks = scope_own_tokens(scope_str);
+    if !scope_toks.is_empty() {
+        ta.retain(|t| !scope_toks.contains(t));
+        tb.retain(|t| !scope_toks.contains(t));
+    }
     let shared = ta.intersection(&tb).count();
     let union = ta.union(&tb).count();
     let jaccard = if union > 0 {
@@ -221,14 +248,11 @@ fn is_likely_conflict(da: &VaultDoc, db: &VaultDoc) -> bool {
     } else {
         0.0
     };
-    let (neg_a, pos_a) = polarity_flags(sa);
-    let (neg_b, pos_b) = polarity_flags(sb);
-    let opposing = (neg_a && pos_b) || (pos_a && neg_b);
 
-    if da.meta.scope.as_deref() == Some("global") {
-        shared >= 3 || (shared >= 1 && opposing) || (shared >= 2 && jaccard >= 0.25)
+    if scope_str == "global" {
+        shared >= 3 || (shared >= 2 && jaccard >= 0.25)
     } else {
-        shared >= 2 || (shared >= 1 && opposing)
+        shared >= 2
     }
 }
 
@@ -369,6 +393,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
     let format = args.get("--format").unwrap_or("md");
 
     let mut used_chars = 0usize;
+    let mut omitted_chars = 0usize;
     let mut loaded_doc_indices: BTreeSet<usize> = BTreeSet::new();
     let mut omitted_doc_indices: BTreeSet<usize> = BTreeSet::new();
     let mut loaded_ids: Vec<String> = Vec::new();
@@ -411,6 +436,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         let cost = meta_cost + body.chars().count();
         if used_chars + cost > budget {
             if omitted_doc_indices.insert(idx) {
+                omitted_chars = omitted_chars.saturating_add(cost);
                 omitted_by_budget.push(PreviewItem {
                     id: doc.meta.id.clone(),
                     kind: doc.meta.kind.clone(),
@@ -843,6 +869,15 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
             id: req_id.clone(),
             reason,
         });
+    }
+
+    if !omitted_by_budget.is_empty() {
+        let required = used_chars.saturating_add(omitted_chars);
+        let suggested = required.max(budget.saturating_mul(2));
+        warnings.push(format!(
+            "{} note(s) omitted by budget ({used_chars}/{budget} chars; need ~{required} chars); rerun with --budget {suggested}",
+            omitted_by_budget.len()
+        ));
     }
 
     let cap_failed = strict_caps

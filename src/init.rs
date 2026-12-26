@@ -25,7 +25,7 @@ core_lines = 120
 doc_lines = 150
 atom_lines = 100
 frontmatter_lines = 20
-default_context_chars = 12000
+default_context_chars = 28000
 "#;
 
 const DEFAULT_AGENTS_MD: &str = r#"# Personal Knowledge Vault (`engram`)
@@ -46,7 +46,9 @@ This directory is a local personal knowledge vault managed by `engram`. Users ma
 - Load context: `engram context [--cwd <repo-path> | --project <slug|id>] --facets <ui,review,verify,cua,code,...> [--require <obs-id>] [--probe] [--strict-caps]`
 - Capture observation (human-readable slug + links): `engram capture --category <feedback|taste|pitfall|env|decision> --authority <user-confirmed|agent-inferred> --scope <global|repo:<id>|cap:<id>> --slug <short-ascii-slug> --summary "<one-liner>" --facets <csv> [--link <id[,id]>] [--body-file <path> | --body "<structured markdown>"]`
 - Inspect distillation backlog: `engram inbox [--format text|json]`
-- Create complete curated note (never leave hollow `<!-- ... -->` stubs): `engram new <core|taste|capability|craft|draft|brief> <slug> [--summary "..."] [--facets <csv>] [--incorporates <obs-ids>] [--link <id[,id]>] [--requires-local] [--body-file <path> | --body "..."]`
+- Create complete curated note (never leave hollow `<!-- ... -->` stubs; prefer `--body-file` with `<<'EOF'` to avoid shell backtick expansion): `engram new <core|taste|capability|craft|draft|brief> <slug> [--summary "..."] [--facets <csv>] [--incorporates <obs-ids>] [--link <id[,id]>] [--requires-local] [--body-file <path> | --body "..."]`
+  - Exact filenames: `core` -> `10-me/CORE.md`, `taste <slug>` -> `10-me/taste-<slug>.md`, `capability <slug>` -> `20-env/<slug>.md` (no `cap-` prefix), `craft <slug>` -> `30-craft/<slug>.md` (no `craft-` prefix).
+- Incrementally merge new notes/atoms into an existing curated note (lossless prose & metadata): `engram merge <target-id> [--facets <csv>] [--incorporates <obs-ids>] [--link <id[,id]>] [--append-file <path> | --append "<md>"]`
 - Bind/update repo or infra overlay passively: `engram bind <slug> [--cwd <repo-path>] [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"] [--notes "..."] [--update]`
 - Validate vault & local capabilities: `engram check --strict` and `engram doctor [--probe] [--strict-caps]`
 
@@ -55,7 +57,7 @@ This directory is a local personal knowledge vault managed by `engram`. Users ma
 Write every note for a human opening Obsidian 3 months later:
 - Always include context/why, concrete rules or commands, numbered troubleshooting checklists, and real before/after examples — never 1-sentence machine crumbs or unfilled `<!-- ... -->` placeholders.
 - Link related notes via standard relative Markdown links (`[label](../path/file.md)`) or `--link <id>` so Obsidian Graph View stays connected.
-- Keep `engram-ref:` IDs and vault jargon out of casual replies to a human who didn't ask about the vault; include them only in cross-harness handoff blocks or when requested.
+- **Zero-plumbing human replies**: When talking to a human who didn't ask about the tool, NEVER mention `engram` CLI subcommands (`check --strict`, `inbox`, `doctor`, `context`, `bind`, `merge`), receipt fields (`budget`, `conflicts`, `omitted_by_budget`, `missing_required`, `matched_project`, `RESOLVED_UNPROBED`, `distilled/suppressed`), or raw `obs-...` / `engram-ref:` IDs. Summarize in plain human language (e.g., "Updated your Obsidian notes with the new durability rules and cross-links"). Reserve receipts and IDs strictly for cross-harness handoffs or explicit requests.
 
 ## What Must Be Recorded
 

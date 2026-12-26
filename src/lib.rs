@@ -10,6 +10,7 @@ pub mod init;
 pub mod bind;
 pub mod doctor;
 pub mod inbox;
+pub mod merge;
 pub mod new;
 
 type Result<T> = std::result::Result<T, String>;

@@ -15,7 +15,7 @@ use std::{fs, path::Path, time::SystemTime};
 const BINDINGS_START: &str = "<!-- engram:bindings:start -->";
 const BINDINGS_END: &str = "<!-- engram:bindings:end -->";
 
-fn detect_fence_open(line: &str) -> Option<(char, usize)> {
+pub(crate) fn detect_fence_open(line: &str) -> Option<(char, usize)> {
     let trimmed = line.trim_start_matches(' ');
     if line.len() - trimmed.len() > 3 {
         return None;
@@ -212,7 +212,7 @@ fn update_body_preserving_prose(
     Ok(out)
 }
 
-fn merge_unique(existing: &[String], additions: &[String]) -> Vec<String> {
+pub(crate) fn merge_unique(existing: &[String], additions: &[String]) -> Vec<String> {
     let mut out = existing.to_vec();
     for item in additions {
         if !out.iter().any(|x| x == item) {
@@ -222,7 +222,7 @@ fn merge_unique(existing: &[String], additions: &[String]) -> Vec<String> {
     out
 }
 
-fn check_safe_existing_file(vault_root: &Path, rel: &Path) -> Result<bool> {
+pub(crate) fn check_safe_existing_file(vault_root: &Path, rel: &Path) -> Result<bool> {
     if rel.is_absolute()
         || rel.components().any(|c| {
             matches!(

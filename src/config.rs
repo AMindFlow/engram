@@ -264,9 +264,9 @@ impl Default for Budgets {
 
 fn default_core_lines() -> usize { 120 }
 fn default_doc_lines() -> usize { 150 }
-fn default_atom_lines() -> usize { 60 }
+fn default_atom_lines() -> usize { 100 }
 fn default_frontmatter_lines() -> usize { 20 }
-fn default_context_chars() -> usize { 12000 }
+fn default_context_chars() -> usize { 28000 }
 
 #[derive(Debug, Clone)]
 pub struct ResolvedConfig {

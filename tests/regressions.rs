@@ -1204,3 +1204,147 @@ fn opt_pass_4_readable_slugs_links_conflicts_inbox_and_hollow_checks() {
     assert_eq!(rej.status.code(), Some(1));
     assert!(!String::from_utf8_lossy(&rej.stderr).contains(&fake_sec));
 }
+
+#[test]
+fn opt_pass_5_budget_merge_inbox_target_and_cap_scope_conflicts() {
+    let f = TempFixture::new();
+    let vault = f.0.join("vault");
+    let cfg = f.0.join("cfg.toml");
+    assert!(f.cli().args(["init", "--target"]).arg(&vault).output().unwrap().status.success());
+    fs::write(
+        &cfg,
+        format!(
+            "host = \"bench\"\ndefault_vault = {:?}\n[capabilities.cap-usb-serial-bridge]\nprobe = \"echo ok\"\n",
+            vault.to_str().unwrap()
+        ),
+    )
+    .unwrap();
+
+    // 1. Default budget is 28000 and tight budget emits explicit rerun warning.
+    let big_body = "x".repeat(500);
+    assert!(f
+        .cli()
+        .args(["new", "craft", "db-triage", "--config", cfg.to_str().unwrap(), "--facets", "db,code", "--summary", "DB triage playbook", "--body", &big_body])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    let def_ctx = f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--facets=db", "--format=json"]).output().unwrap();
+    assert_eq!(serde_json::from_slice::<Value>(&def_ctx.stdout).unwrap()["budget_chars"], 28000);
+    assert!(f
+        .cli()
+        .args(["capture", "--config", cfg.to_str().unwrap(), "--category=decision", "--authority=user-confirmed", "--scope=global", "--facets=db", "--summary", "Keep DB schema migrations strictly forward-only", "--body", &big_body])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    let tight_ctx = f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--facets=db", "--budget=50", "--format=json"]).output().unwrap();
+    let tv: Value = serde_json::from_slice(&tight_ctx.stdout).unwrap();
+    assert!(tv["warnings"].to_string().contains("rerun with --budget"), "{tv}");
+
+    // 2. `inbox` does NOT suggest 20-env capability card for global/pitfall.
+    assert!(f
+        .cli()
+        .args(["new", "capability", "usb-serial-bridge", "--requires-local", "--config", cfg.to_str().unwrap(), "--facets", "serial,code", "--summary", "USB serial bridge", "--body", "Local bridge setup notes."])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    let cap_out = f
+        .cli()
+        .args(["capture", "--config", cfg.to_str().unwrap(), "--category=pitfall", "--authority=user-confirmed", "--scope=global", "--facets=serial,code", "--summary", "CRC endianness trap on serial frames", "--body", "Symptom: valid frames fail CRC. Root cause: >H vs <H mismatch. Fix: explicit struct format."])
+        .output()
+        .unwrap();
+    let obs_id = String::from_utf8_lossy(&cap_out.stdout).lines().find_map(|l| l.strip_prefix("engram-ref: ")).unwrap().trim().to_string();
+    let ib = f.cli().args(["inbox", "--config", cfg.to_str().unwrap(), "--format=json"]).output().unwrap();
+    let iv: Value = serde_json::from_slice(&ib.stdout).unwrap();
+    let gp = iv["groups"].as_array().unwrap().iter().find(|g| g["scope"] == "global" && g["category"] == "pitfall").unwrap();
+    assert!(!gp["existing_targets"].as_array().unwrap().iter().any(|t| t["kind"] == "capability"), "should not suggest capability card for global pitfall: {gp}");
+
+    // 3. `engram merge` preserves prose/frontmatter, inserts --append BEFORE trailing ## Related, encodes --link, blocks secret & symlink.
+    let craft_path = vault.join("30-craft/db-triage.md");
+    let orig = fs::read_to_string(&craft_path).unwrap();
+    fs::write(&craft_path, format!("{orig}\nHuman paragraph kept.\n\n## Related\n- [existing](../20-env/usb-serial-bridge.md)\n")).unwrap();
+    let merged = f
+        .cli()
+        .args([
+            "merge", "craft-db-triage", "--config", cfg.to_str().unwrap(),
+            "--facets", "serial", "--incorporates", &obs_id,
+            "--link", "cap-usb-serial-bridge",
+            "--append", "## Extra Check\nVerify CRC byte order first.",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(merged.status.code(), Some(0), "{merged:?}");
+    let after = fs::read_to_string(&craft_path).unwrap();
+    let idx_extra = after.find("## Extra Check").unwrap();
+    let idx_rel = after.find("## Related").unwrap();
+    assert!(idx_extra < idx_rel, "append should insert before trailing ## Related: {after}");
+    assert!(after.contains("Human paragraph kept.") && after.contains(&obs_id) && after.contains("existing"), "{after}");
+
+    let fake = format!("ghp_{}", "m".repeat(24));
+    let bad_merge = f.cli().args(["merge", "craft-db-triage", "--config", cfg.to_str().unwrap(), "--append", &fake]).output().unwrap();
+    assert_eq!(bad_merge.status.code(), Some(1));
+    assert!(!String::from_utf8_lossy(&bad_merge.stderr).contains(&fake));
+
+    let miss_merge = f.cli().args(["merge", "craft-nope", "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert_eq!(miss_merge.status.code(), Some(1));
+
+    // 4. `cap:cap-usb-serial-bridge` complementary notes do NOT false-conflict; opposing parameter rules DO conflict!
+    let _ = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=env", "--authority=user-confirmed", "--scope=cap:cap-usb-serial-bridge", "--facets=env,serial", "--summary", "Live ESP32 USB serial testing runs on lab-mac only; home-mac has no ESP32 USB bridge attached", "--body", "Host availability note."]).output().unwrap();
+    let _ = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=env", "--authority=user-confirmed", "--scope=cap:cap-usb-serial-bridge", "--facets=env,serial", "--summary", "USB hub reconnects shift OS serial port numbers on lab-mac; match by stable device hint/serial pattern at 115200 baud, never hardcode port index", "--body", "Device hint note."]).output().unwrap();
+    let cc = f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--facets=env,serial", "--format=json"]).output().unwrap();
+    assert_eq!(serde_json::from_slice::<Value>(&cc.stdout).unwrap()["conflicts"].as_array().unwrap().len(), 0);
+
+    let _ = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=env", "--authority=user-confirmed", "--scope=cap:cap-usb-serial-bridge", "--facets=baud", "--summary", "Use 115200 baud default", "--body", "Default rate."]).output().unwrap();
+    let _ = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=env", "--authority=user-confirmed", "--scope=cap:cap-usb-serial-bridge", "--facets=baud", "--summary", "Avoid 115200 baud on noisy hubs", "--body", "Rate conflict."]).output().unwrap();
+    let cc2 = f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--facets=baud", "--format=json"]).output().unwrap();
+    assert_eq!(serde_json::from_slice::<Value>(&cc2.stdout).unwrap()["conflicts"].as_array().unwrap().len(), 1);
+
+    // Codex review regressions (all 8 findings):
+    // (a) Scope-word opposing rule ("Enable Docker" vs "Disable Docker" under cap:cap-docker) MUST still conflict.
+    let _ = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=env", "--authority=user-confirmed", "--scope=cap:cap-docker", "--facets=dock", "--summary", "Enable Docker buildkit cache", "--body", "Use buildkit."]).output().unwrap();
+    let _ = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=env", "--authority=user-confirmed", "--scope=cap:cap-docker", "--facets=dock", "--summary", "Disable Docker buildkit cache", "--body", "Avoid buildkit."]).output().unwrap();
+    let _ = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=env", "--authority=user-confirmed", "--scope=cap:cap-docker", "--facets=dock2", "--summary", "Enable Docker", "--body", "Enable."]).output().unwrap();
+    let _ = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=env", "--authority=user-confirmed", "--scope=cap:cap-docker", "--facets=dock2", "--summary", "Disable Docker", "--body", "Disable."]).output().unwrap();
+    let mut cfg_txt = fs::read_to_string(&cfg).unwrap();
+    cfg_txt.push_str("[capabilities.cap-docker]\nprobe = \"echo ok\"\n");
+    fs::write(&cfg, cfg_txt).unwrap();
+    let dc = f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--facets=dock2", "--format=json"]).output().unwrap();
+    assert_eq!(serde_json::from_slice::<Value>(&dc.stdout).unwrap()["conflicts"].as_array().unwrap().len(), 1);
+
+    // (b) `engram merge` preserves 0600 permissions, quoted `created`, rejects atom/suppressed/open-fence, ignores indented heading, and exact-matches link dests.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let priv_note = vault.join("30-craft/private-note.md");
+        fs::write(
+            &priv_note,
+            "---\nid: craft-priv\nkind: craft\nsummary: Private note\nread_when: [priv]\ncreated: \"2026-12-26 # imported\"\n---\nBody.\n    ## Related\nSee `../20-env/usb-serial-bridge.md.bak`.\n",
+        )
+        .unwrap();
+        fs::set_permissions(&priv_note, fs::Permissions::from_mode(0o600)).unwrap();
+        let m_priv = f.cli().args(["merge", "craft-priv", "--config", cfg.to_str().unwrap(), "--append", "Appended after indented block.", "--link", "cap-usb-serial-bridge"]).output().unwrap();
+        assert_eq!(m_priv.status.code(), Some(0), "{m_priv:?}");
+        let mode = fs::metadata(&priv_note).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "merge weakened permissions to {mode:o}");
+        let ptxt = fs::read_to_string(&priv_note).unwrap();
+        assert!(ptxt.contains("created: \"2026-12-26 # imported\""), "{ptxt}");
+        assert!(ptxt.contains("## Related\n- [cap-usb-serial-bridge](../20-env/usb-serial-bridge.md)"), "{ptxt}");
+        assert!(ptxt.find("    ## Related").unwrap() < ptxt.find("Appended after indented block.").unwrap(), "{ptxt}");
+    }
+
+    // Reject unclosed fence and atom target.
+    fs::write(vault.join("30-craft/open-fence.md"), "---\nid: craft-open\nkind: craft\nsummary: Open\nread_when: [x]\n---\n```sh\necho hi\n").unwrap();
+    let bad_fence = f.cli().args(["merge", "craft-open", "--config", cfg.to_str().unwrap(), "--append", "Nope"]).output().unwrap();
+    assert_eq!(bad_fence.status.code(), Some(1));
+    let bad_atom = f.cli().args(["merge", &obs_id, "--config", cfg.to_str().unwrap(), "--append", "Nope"]).output().unwrap();
+    assert_eq!(bad_atom.status.code(), Some(1));
+
+    // Suggested budget accounts for omitted document cost.
+    let huge_body = "y".repeat(6000);
+    assert!(f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=decision", "--authority=user-confirmed", "--scope=global", "--facets=huge", "--summary", "Huge decision", "--body", &huge_body]).output().unwrap().status.success());
+    let huge_ctx = f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--facets=huge", "--budget=100", "--format=json"]).output().unwrap();
+    let hv: Value = serde_json::from_slice(&huge_ctx.stdout).unwrap();
+    assert!(hv["warnings"].to_string().contains("need ~6"), "{hv}");
+}

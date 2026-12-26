@@ -361,6 +361,12 @@ pub(crate) fn write_doc(root:&Path, relative:&Path, id:&str, data:&str, force:bo
         file.sync_all()?;
         drop(file);
         if force {
+            #[cfg(unix)]
+            if let Ok(existing_meta) = fs::symlink_metadata(&path) {
+                if existing_meta.is_file() {
+                    fs::set_permissions(&temp, existing_meta.permissions())?;
+                }
+            }
             fs::rename(&temp, &path)?;
             published = true;
             Ok(())

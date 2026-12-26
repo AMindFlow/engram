@@ -196,7 +196,7 @@ fn find_existing_targets(
         .collect();
     let wanted_kinds: &[&str] = match category {
         "taste" => &["taste"],
-        "pitfall" => &["craft", "capability"],
+        "pitfall" => &["craft"],
         "feedback" => &["core", "taste"],
         "decision" => &["craft", "core"],
         "env" => &["capability"],
