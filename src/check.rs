@@ -15,6 +15,7 @@ use std::path::{Component, Path, PathBuf};
 pub struct CheckReport {
     pub checked_files: usize,
     pub managed_files: usize,
+    pub ignored_dirs: Vec<String>,
     pub errors: Vec<String>,
     pub warnings: Vec<String>,
 }
@@ -33,9 +34,10 @@ impl CheckReport {
             lines.push(format!("ERROR: {e}"));
         }
         lines.push(format!(
-            "Checked {} Markdown files ({} managed): {} error(s), {} warning(s).",
+            "Checked {} Markdown files ({} managed; skipped dirs: {}): {} error(s), {} warning(s).",
             self.checked_files,
             self.managed_files,
+            self.ignored_dirs.join(", "),
             self.errors.len(),
             self.warnings.len()
         ));
@@ -83,7 +85,30 @@ pub fn check_obsidian_config(vault_root: &Path) -> Option<Vec<String>> {
 }
 
 pub fn check_vault(cfg: &ResolvedConfig) -> Result<CheckReport> {
-    let mut report = CheckReport::default();
+    let mut effective_ignores = BTreeSet::new();
+    for d in [".git", ".obsidian", ".trash"] {
+        effective_ignores.insert(d.to_string());
+    }
+    for d in &cfg.vault_config.ignore.dirs {
+        let n = norm_rel(d);
+        if !n.is_empty() {
+            effective_ignores.insert(n);
+        }
+    }
+    for r in [
+        &cfg.vault_config.roles.captures,
+        &cfg.vault_config.roles.archive,
+        &cfg.vault_config.roles.assets,
+    ] {
+        let n = norm_rel(r);
+        if !n.is_empty() {
+            effective_ignores.insert(n);
+        }
+    }
+    let mut report = CheckReport {
+        ignored_dirs: effective_ignores.into_iter().collect(),
+        ..Default::default()
+    };
 
     // 1. Validate engram.toml role directories exist (actionable after Obsidian renames).
     for (role, rel) in cfg.vault_config.roles.entries() {
@@ -91,7 +116,7 @@ pub fn check_vault(cfg: &ResolvedConfig) -> Result<CheckReport> {
         let dir = cfg.vault_root.join(&cleaned);
         if !dir.is_dir() {
             report.errors.push(format!(
-                "engram.toml: role '{role}' directory does not exist: '{cleaned}'"
+                "engram.toml: role '{role}' directory does not exist: '{cleaned}' (if renamed in Obsidian, update [roles].{role} in engram.toml)"
             ));
         }
     }

@@ -1,4 +1,4 @@
-use crate::{bind, capture, check, config, context, doctor, init, Result};
+use crate::{bind, capture, check, config, context, doctor, init, new, Result};
 use std::{collections::BTreeMap, ffi::OsString};
 
 const COMMANDS: &[(&str, &str)] = &[
@@ -7,12 +7,14 @@ const COMMANDS: &[(&str, &str)] = &[
     ("check", "--strict! --format"),
     ("init", "--target --obsidian! --allow-nonempty!"),
     ("bind", "--cwd --type --cap* --apply* --constraint* --summary --force!"),
+    ("new", "--summary --facets --read-when* --requires-local! --force!"),
     ("doctor", "--probe! --format"),
 ];
 
 #[derive(Default)]
 pub(crate) struct Args {
     pub command: String,
+    pub new_kind: String,
     pub slug: String,
     values: BTreeMap<String, Vec<String>>,
 }
@@ -30,9 +32,13 @@ impl Args {
     }
     fn help(&self, options: &str) {
         if self.command.is_empty() {
-            println!("Usage: engram [--vault PATH_OR_NAME] [--config PATH] <command> [options]\nCommands: context, capture, check, init, bind, doctor");
+            println!("Usage: engram [--vault PATH_OR_NAME] [--config PATH] <command> [options]\nCommands: context, capture, check, init (--target), bind, new, doctor");
         } else {
-            let positional = if self.command == "bind" { " <slug>" } else { "" };
+            let positional = match self.command.as_str() {
+                "bind" => " <slug>",
+                "new" => " <core|taste|capability|craft|draft|brief> <slug>",
+                _ => "",
+            };
             println!("Usage: engram {}{} [options]", self.command, positional);
             for option in options.split_whitespace() {
                 let name = option.trim_end_matches(['!', '*']);
@@ -44,10 +50,12 @@ impl Args {
                     "--category" => " <feedback|taste|pitfall|env|decision>",
                     "--authority" => " <user-confirmed|agent-inferred>",
                     "--scope" => " <global|repo:id|cap:id>",
+                    "--facets" | "--supersedes" => " <csv>",
+                    "--cap" | "--apply" | "--require" | "--read-when" => " <value[,value]>",
                     _ if option.ends_with('!') => "",
                     _ => " <value>",
                 };
-                let repeat = if option.ends_with('*') { " (repeatable)" } else { "" };
+                let repeat = if option.ends_with('*') { " (repeatable or CSV)" } else { "" };
                 println!("  {name}{value}{repeat}");
             }
             if self.command != "init" { println!("  --vault <PATH_OR_NAME>  --config <PATH>"); }
@@ -87,6 +95,12 @@ impl Args {
                     continue;
                 }
             } else if args.command == "bind" && (end_of_opts || !token.starts_with('-')) && args.slug.is_empty() {
+                args.slug = token;
+                continue;
+            } else if args.command == "new" && (end_of_opts || !token.starts_with('-')) && args.new_kind.is_empty() {
+                args.new_kind = token;
+                continue;
+            } else if args.command == "new" && (end_of_opts || !token.starts_with('-')) && args.slug.is_empty() {
                 args.slug = token;
                 continue;
             }
@@ -132,6 +146,9 @@ impl Args {
             }
             "capture" => &["--category", "--authority", "--scope", "--summary"],
             "bind" if args.slug.is_empty() => return Err("bind requires a slug".into()),
+            "new" if args.new_kind.is_empty() || args.slug.is_empty() => {
+                return Err("new requires <kind> <slug> (kinds: core, taste, capability, craft, draft, brief)".into())
+            }
             _ => &[],
         };
         for key in required {
@@ -174,7 +191,18 @@ impl Args {
         if args.command == "bind" {
             crate::capture::validate_slug(&args.slug)?;
         }
-        for key in ["--require","--facets","--apply","--cap","--supersedes"] {
+        if args.command == "new" {
+            if !matches!(args.new_kind.as_str(), "core" | "taste" | "capability" | "craft" | "draft" | "brief") {
+                return Err(format!("invalid kind '{}' (expected: core, taste, capability, craft, draft, brief)", args.new_kind));
+            }
+            crate::capture::validate_slug(&args.slug)?;
+            if let Some(summary) = args.get("--summary") {
+                if summary.contains(['\n', '\r']) || summary.chars().count() > 160 {
+                    return Err("--summary must be a single line of 1 to 160 characters".into());
+                }
+            }
+        }
+        for key in ["--require","--facets","--apply","--cap","--supersedes","--read-when"] {
             if args.csv(key).iter().any(String::is_empty) { return Err(format!("empty list item for {key}")); }
         }
         Ok(Some(args))
@@ -203,6 +231,7 @@ pub fn run(input: impl Iterator<Item=OsString>) -> u8 {
         "capture" => capture::run(&args, &config),
         "check" => check::run(&args, &config),
         "bind" => bind::run(&args, &config),
+        "new" => new::run(&args, &config),
         "doctor" => doctor::run(&args, &config),
         _ => unreachable!(),
     };

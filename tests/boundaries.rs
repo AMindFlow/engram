@@ -39,7 +39,7 @@ fn help_version_and_invalid_arguments() {
             let result = f.run(&args);
             assert!(result.status.success(), "{args:?}");
             let text = String::from_utf8(result.stdout).unwrap();
-            assert!(text.contains(if flag.ends_with('h') || flag == "--help" { "engram" } else { "0.1.0" }));
+            assert!(text.contains(if flag.ends_with('h') || flag == "--help" { "engram" } else { env!("CARGO_PKG_VERSION") }));
         }
     }
     for args in [&["unknown"][..], &["context", "--budget", "-1"], &["check", "--format", "md"], &["capture", "--summary"], &["init", "--target", "v", "--unknown"]] {

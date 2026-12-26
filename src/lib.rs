@@ -9,5 +9,6 @@ pub mod check;
 pub mod init;
 pub mod bind;
 pub mod doctor;
+pub mod new;
 
 type Result<T> = std::result::Result<T, String>;

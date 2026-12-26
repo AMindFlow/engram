@@ -167,15 +167,21 @@ pub fn run_probe(script: &str, _timeout_ms: u64) -> (bool, String) {
 pub fn resolve_capability(
     cap_id: &str,
     requires_local: bool,
+    doc_exists: bool,
     doc_path: Option<String>,
     doc_summary: Option<String>,
     binding: Option<&CapabilityBinding>,
     probe: bool,
 ) -> CapabilityStatus {
     let Some(binding) = binding else {
+        let status = if doc_exists && !requires_local {
+            "PORTABLE_ONLY"
+        } else {
+            "UNRESOLVED_CAPABILITY"
+        };
         return CapabilityStatus {
             id: cap_id.to_string(),
-            status: "UNRESOLVED_CAPABILITY".to_string(),
+            status: status.to_string(),
             requires_local,
             doc_path,
             description: doc_summary,
@@ -222,6 +228,7 @@ struct DoctorReport {
     skill_installed: bool,
     check_errors: usize,
     check_warnings: usize,
+    unbound_local_capabilities: Vec<String>,
     capabilities: Vec<CapabilityStatus>,
 }
 
@@ -240,11 +247,56 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         .map(|h| h.join(".agents/skills/engram/SKILL.md").is_file())
         .unwrap_or(false);
 
+    let vault_opt = crate::vault::Vault::load(&cfg.vault_root, &cfg.vault_config).ok();
     let capabilities: Vec<CapabilityStatus> = cfg
         .capabilities
         .iter()
-        .map(|(id, binding)| resolve_capability(id, false, None, None, Some(binding), do_probe))
+        .map(|(id, binding)| {
+            let cap_doc = vault_opt.as_ref().and_then(|v| {
+                v.find_unique(id).filter(|d| {
+                    d.active()
+                        && d.kind() == "capability"
+                        && !d.meta.id.as_deref().is_some_and(|cid| v.is_suppressed(cid))
+                })
+            });
+            resolve_capability(
+                id,
+                cap_doc.is_some_and(|d| d.meta.requires_local),
+                cap_doc.is_some(),
+                cap_doc.map(|d| d.rel_path.clone()),
+                cap_doc.and_then(|d| d.meta.summary.clone()),
+                Some(binding),
+                do_probe,
+            )
+        })
         .collect();
+
+    let mut unbound_local_capabilities = Vec::new();
+    if let Some(ref vault) = vault_opt {
+        for doc in &vault.docs {
+            if !doc.active() || doc.kind() != "project" {
+                continue;
+            }
+            let pid = doc.meta.id.as_deref().unwrap_or(&doc.rel_path);
+            if doc.meta.id.as_deref().is_some_and(|id| vault.is_suppressed(id)) {
+                continue;
+            }
+            for cap_id in &doc.meta.requires_cap {
+                if cfg.capabilities.contains_key(cap_id) {
+                    continue;
+                }
+                let cap_doc = vault.find_unique(cap_id).filter(|d| {
+                    d.active()
+                        && d.kind() == "capability"
+                        && !d.meta.id.as_deref().is_some_and(|id| vault.is_suppressed(id))
+                });
+                let needs_local = cap_doc.is_none_or(|d| d.meta.requires_local);
+                if needs_local {
+                    unbound_local_capabilities.push(format!("{pid}:{cap_id}"));
+                }
+            }
+        }
+    }
 
     let report = DoctorReport {
         host: cfg.host.clone(),
@@ -256,6 +308,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         skill_installed,
         check_errors: check.errors.len(),
         check_warnings: check.warnings.len(),
+        unbound_local_capabilities,
         capabilities,
     };
 
@@ -282,6 +335,12 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         );
         for w in &report.obsidian_warnings {
             println!("obsidian WARN: {w}");
+        }
+        if !report.unbound_local_capabilities.is_empty() {
+            println!(
+                "unbound local capabilities WARN: {}",
+                report.unbound_local_capabilities.join(", ")
+            );
         }
         if !report.capabilities.is_empty() {
             println!("capabilities:");

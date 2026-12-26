@@ -45,7 +45,20 @@ This directory is a local personal knowledge vault managed by `engram`. Users ma
 
 - Load context: `engram context --cwd <repo-path> --facets <ui,review,verify,cua,code,...> [--require <obs-id>] [--probe] [--strict-caps]`
 - Capture observation: `engram capture --category <feedback|taste|pitfall|env|decision> --authority <user-confirmed|agent-inferred> --scope <global|repo:<id>|cap:<id>> --summary "<one-liner>" --facets <csv>`
+- Scaffold curated note (built-in templates, zero drift): `engram new <core|taste|capability|craft|draft|brief> <slug>`
 - Validate vault: `engram check --strict`
+
+## What Must Be Recorded
+
+Record concise notes immediately (via `engram capture`) whenever any of these occurs:
+
+- **Verified pitfalls (`pitfall`)**: Counter-intuitive failures, toolchain/platform quirks — include **Symptom -> Root cause -> Verified fix**.
+- **Troubleshooting paths (`pitfall` / `craft`)**: Reusable diagnostic order that rules out false leads (elimination steps, never raw log dumps).
+- **User corrections & taste (`feedback` / `taste`)**: Direct corrections, workflow preferences, or aesthetic rules (durable product-specific UI specs belong in the repo's `docs/specs/`).
+- **Environment discoveries (`env`)**: Non-secret abstract host/container/CUA notes (host-private bindings go in `~/.config/engram/config.toml`).
+- **Cross-session decisions (`decision`)**: Non-obvious "why A over B" choices likely to be re-litigated later.
+
+**Do NOT record**: repo-searchable code facts (`rg` / `git log`), unverified guesses, secrets, or hardcoded user home paths.
 
 ## Manual Fallback (when `engram` is unavailable)
 

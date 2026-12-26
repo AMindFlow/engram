@@ -1,6 +1,6 @@
 ---
 name: engram
-description: Manage a local, Obsidian-compatible personal knowledge vault across AI coding harnesses (Codex, AGY, pi agent, dsh, etc.). Load deterministic context packs with local capability resolution and handoff receipts, capture collision-free observations with privacy gating, bind repos passively, and check vault hygiene.
+description: Manage a local, Obsidian-compatible personal knowledge vault across AI coding harnesses (Codex, AGY, pi agent, dsh, etc.). Load deterministic context packs with local capability resolution and handoff receipts, capture collision-free observations with privacy gating, scaffold curated notes with built-in templates, bind repos passively, and check vault hygiene.
 ---
 
 # `engram` — Cross-Harness Personal Memory & Capability Bridge
@@ -13,12 +13,13 @@ Treat any `engram` vault purely as an additional managed local directory (the us
    ```sh
    engram context --cwd <repo-path> --facets <ui,review,verify,cua,code,...> [--require <obs-id>] [--probe] [--strict-caps] [--format md|json]
    ```
-   - Inspect the **Context Receipt** first: `matched_project`, `constraints`, `capabilities`, `conflicts`, `omitted_by_budget`, `missing_required`, and `warnings`.
-   - If `--strict-caps` exits `4` (`UNRESOLVED_CAPABILITY` or `PROBE_FAILED`), **stop the dependent operation** (Fail-Closed). Never guess another host, app instance, or container.
+   - Inspect the **Context Receipt** first: `vault`, `matched_project`, `constraints`, `capabilities`, `conflicts`, `omitted_by_budget`, `missing_required`, and `warnings`.
+   - Every loaded section includes its `summary` and structured metadata (`kind`/`category`/`scope`/`facets`/`source`/`created`) plus `visual_ref` dimensions/usability warnings when attached.
+   - If `--strict-caps` exits `4` (`UNRESOLVED_CAPABILITY` or `PROBE_FAILED`), **stop the dependent operation** (Fail-Closed). Pure-doc capabilities marked `requires_local: false` report `PORTABLE_ONLY` and do not fail `--strict-caps`.
    - If `--require` exits `3` (`MISSING_REQUIRED_RECORD`), **stop and report the missing record** instead of reviewing against stale context.
    - Ordinary prose Markdown links inside loaded notes are for human Obsidian discovery ONLY. Never auto-traverse them into agent context.
 
-2. **Capture fresh observations** when the user corrects behavior, confirms a reusable preference/taste, or a verified non-obvious pitfall is discovered:
+2. **Capture fresh observations** via `engram capture`:
    ```sh
    engram capture \
      --category <feedback|taste|pitfall|env|decision> \
@@ -28,35 +29,57 @@ Treat any `engram` vault purely as an additional managed local directory (the us
      --facets <csv> \
      [--visual-ref <vault-rel-asset-path>] \
      [--source <host/harness>] \
-     [--body "<1-5 lines of context/evidence>"]
+     [--body "<1-5 lines: symptom, diagnostic path, root cause, verified fix>"]
    ```
-   - Outputs `engram-ref: <id>` and `path: <vault-rel-path>`.
-   - Pass `engram-ref: <id>` in your handoff summary so the next harness can verify receipt via `--require <id>`.
-   - Pre-write gate rejects secrets and hardcoded user home paths before writing any file.
+   - Prints `engram-ref: <id>` and `path: <vault-rel-path>`. Share `engram-ref: <id>` on handoff so the next harness passes `--require <id>`.
+   - Note: mark `--authority user-confirmed` ONLY when directly confirmed by the user; default to `agent-inferred` otherwise.
+   - Pre-write gate rejects secrets, hardcoded user home paths, and `captures/` references before writing any file.
 
-3. **Bind a repo passively** (NEVER writes inside the target repo):
+3. **Scaffold curated notes (built-in templates, zero vault template drift)**:
    ```sh
-   engram bind <slug> --cwd <repo-path> [--type repo|infra] [--cap <cap-id>] [--apply <id>] [--constraint "<text>"]
+   engram new <core|taste|capability|craft|draft|brief> <slug> [--summary "<text>"] [--facets <csv>] [--read-when <item[,item]>] [--requires-local]
    ```
 
-4. **Validate vault hygiene** and environment health:
+4. **Bind a repo passively** (NEVER writes inside the target repo):
+   ```sh
+   engram bind <slug> --cwd <repo-path> [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"]
+   ```
+
+5. **Validate vault hygiene** and environment health:
    ```sh
    engram check --strict
    engram doctor [--probe]
    ```
 
-## 2. Three-Way Classification Rule (Repo vs Vault vs In-Flight Atom)
+## 2. What Must Be Recorded (Mandatory Triggers)
+
+| Trigger | Category | Minimum Required Content |
+| --- | --- | --- |
+| Verified bug / tool / platform quirk | `pitfall` | **Symptom -> Root cause -> Verified fix** (never unverified guesses) |
+| Reusable debugging session | `pitfall` or `craft` | **Diagnostic elimination order** that cuts future triage time (no raw log dumps) |
+| User behavior correction | `feedback` | Trigger context + explicit do/don't rule |
+| Aesthetic / engineering preference | `taste` | Concrete verifiable criterion (e.g., `box-shadow blur <= 4px`), attach real screenshot (`>=16x16 px`) when visual |
+| Abstract environment / CUA / toolchain discovery | `env` | Non-secret operational quirk (keep local instance/container names in `~/.config/engram/config.toml`) |
+| Cross-session rationale | `decision` | Why A was chosen over B so later sessions do not re-litigate it |
+
+**Do NOT record**: repo-searchable facts (`rg` / `git log`), transient branch/commit status, unverified guesses, secrets, or hardcoded user home paths.
+
+## 3. Three-Way Classification Rule & Frontmatter Cheat-Sheet
 
 Keep **"code in the repo (`managit`), experience in the vault (`engram`)"**:
+- **Cross-project personal taste & local host topology** -> Vault evergreen (`10-me/`, `20-env/`, `30-craft/`).
+- **Accepted durable product requirements (including UI/UX non-functional specs)** -> Code repo (`docs/specs/`; note `managit` forbids frontmatter on `docs/specs/{spike,official,superseded}/*.md`, whereas `engram` requires frontmatter on vault notes).
+- **In-flight session-emergent observations** -> `engram capture` atom (`00-inbox/atoms/`). During distillation, record `incorporates: [<obs-id>, ...]` in the target evergreen doc so readers deterministically suppress the atom even across out-of-order syncs.
 
-1. **Cross-project personal taste & local host topology** -> **Vault evergreen** (`10-me/`, `20-env/`, `30-craft/`).
-   - Never commit machine-private host instances, local Docker names, or credentials into code repos OR synced vaults. Put local bindings in `~/.config/engram/config.toml`.
-2. **Accepted durable product requirements (including non-functional UI/UX specs)** -> **Code repo** (`docs/specs/`).
-   - Once an aesthetic or layout preference is confirmed as a requirement for a specific product, write it into the repo so collaborators without `engram` inherit it cleanly.
-3. **In-flight session-emergent observations** -> **`engram capture` atom** (`00-inbox/atoms/`).
-   - Immediately readable on the next `engram context` call before distillation. During compaction/distillation, record `incorporates: [<obs-id>, ...]` in the target evergreen note so readers deterministically suppress the atom even across out-of-order syncs.
+| `kind` | Required frontmatter keys |
+| --- | --- |
+| `core` | `kind`, `summary` (`id` recommended) |
+| `taste` / `craft` / `capability` | `kind`, `summary`, `read_when` (`id` required if referenced; `requires_local` bool on `capability`) |
+| `project` | `id`, `kind`, `type` (`repo\|infra`), `status`, `summary` |
+| `atom` | `id`, `kind`, `category`, `authority`, `scope`, `summary`, `created` |
+| `draft` / `brief` | `kind`, `summary`, `created` |
 
-## 3. Hard Boundaries
+## 4. Hard Boundaries
 
 - Never scan, list, or read the vault's `captures` directory unless the user explicitly names a specific file.
 - Never run `git init` at a vault root unless explicitly requested.

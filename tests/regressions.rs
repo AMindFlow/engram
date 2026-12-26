@@ -331,4 +331,238 @@ fn visual_ref_rejects_private_captures_dir() {
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!err.contains("visual_ref: visual_ref"), "double prefix: {err}");
+}
+
+#[test]
+fn opt_pass_1_context_summary_visual_info_new_and_portable_cap() {
+    use engram::vault::inspect_visual_asset;
+
+    let f = TempFixture::new();
+    let vault = f.0.join("vault");
+    let repo = f.0.join("app");
+    let cfg = f.0.join("cfg.toml");
+    fs::create_dir_all(&repo).unwrap();
+    assert!(f.cli().args(["init", "--target"]).arg(&vault).output().unwrap().status.success());
+
+    // Build all 6 scaffold kinds via `engram new` and confirm check --strict passes.
+    for args in [
+        &["new", "core", "core", "--summary", "Core rules"][..],
+        &["new", "taste", "ui", "--facets", "ui,review", "--summary", "UI taste"],
+        &["new", "capability", "local-box", "--requires-local", "--summary", "Local box"],
+        &["new", "capability", "portable-lint", "--summary", "Portable linter"],
+        &["new", "craft", "debug-io", "--facets", "rust,debug", "--summary", "IO debugging"],
+        &["new", "draft", "rfc-one", "--summary", "RFC one"],
+        &["new", "brief", "daily-note", "--summary", "Daily note"],
+    ] {
+        let out = f.cli().args(args).args(["--vault", vault.to_str().unwrap()]).output().unwrap();
+        assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
+    }
+    let chk = f.cli().args(["check", "--strict", "--vault", vault.to_str().unwrap()]).output().unwrap();
+    assert_eq!(chk.status.code(), Some(0), "{chk:?}");
+    let craft = fs::read_to_string(vault.join("30-craft/debug-io.md")).unwrap();
+    assert!(craft.contains("## Diagnostic Path") && craft.contains("## Verified Fix"), "{craft}");
+
+    // Minimal valid 1x1 PNG vs 64x64 PNG header inspection.
+    let make_png = |w: u32, h: u32| {
+        let mut bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec();
+        bytes.extend_from_slice(&w.to_be_bytes());
+        bytes.extend_from_slice(&h.to_be_bytes());
+        bytes.extend_from_slice(&[8, 2, 0, 0, 0, 0, 0, 0, 0]);
+        bytes
+    };
+    let tiny = vault.join("99-assets/tiny.png");
+    let full = vault.join("99-assets/full.png");
+    fs::write(&tiny, make_png(1, 1)).unwrap();
+    fs::write(&full, make_png(64, 64)).unwrap();
+    assert!(inspect_visual_asset(&tiny).is_tiny_placeholder());
+    assert!(!inspect_visual_asset(&full).is_tiny_placeholder());
+    assert_eq!(inspect_visual_asset(&full).summary(), "PNG 64x64 px, 33 bytes");
+
+    // Bind repo with BOTH a portable capability (requires_local=false) and a local-only capability.
+    assert!(f
+        .cli()
+        .args([
+            "bind",
+            "app",
+            "--vault",
+            vault.to_str().unwrap(),
+            "--cwd",
+            repo.to_str().unwrap(),
+            "--cap",
+            "cap-portable-lint,cap-local-box",
+        ])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    fs::write(&cfg, format!("default_vault = {:?}\n", vault.to_str().unwrap())).unwrap();
+
+    // Doctor reports unbound local cap (NOT portable one!).
+    let doc = f.cli().args(["doctor", "--config", cfg.to_str().unwrap(), "--format", "json"]).output().unwrap();
+    assert_eq!(doc.status.code(), Some(0), "{doc:?}");
+    let dv: Value = serde_json::from_slice(&doc.stdout).unwrap();
+    assert_eq!(dv["unbound_local_capabilities"][0], "proj-app:cap-local-box");
+    assert_eq!(dv["unbound_local_capabilities"].as_array().unwrap().len(), 1);
+
+    // Summary-only atom with tiny visual_ref: verify summary, metadata, vault path, placeholder warning, and JSON code.
+    let cap_out = f
+        .cli()
+        .args([
+            "capture",
+            "--vault",
+            vault.to_str().unwrap(),
+            "--category=taste",
+            "--authority=user-confirmed",
+            "--scope=repo:proj-app",
+            "--facets=ui",
+            "--source=studio/test",
+            "--visual-ref=99-assets/tiny.png",
+            "--summary",
+            "Keep blur <= 4px on hero cards",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(cap_out.status.code(), Some(0), "{cap_out:?}");
+    let obs_id = String::from_utf8_lossy(&cap_out.stdout)
+        .lines()
+        .find_map(|l| l.strip_prefix("engram-ref: "))
+        .unwrap()
+        .trim()
+        .to_string();
+
+    let ctx_j = f
+        .cli()
+        .args([
+            "context",
+            "--vault",
+            vault.to_str().unwrap(),
+            "--config",
+            cfg.to_str().unwrap(),
+            "--cwd",
+            repo.to_str().unwrap(),
+            "--facets=ui",
+            "--require",
+            &format!("{obs_id},obs-missing-1"),
+            "--format=json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(ctx_j.status.code(), Some(3), "{ctx_j:?}");
+    let cv: Value = serde_json::from_slice(&ctx_j.stdout).unwrap();
+    assert_eq!(cv["missing_required"][0]["code"], "MISSING_REQUIRED_RECORD");
+    assert!(cv["warnings"].to_string().contains("tiny placeholder (1x1 px)"), "{cv}");
+    let atom_sec = cv["sections"].as_array().unwrap().iter().find(|s| s["id"] == obs_id).unwrap();
+    assert_eq!(atom_sec["summary"], "Keep blur <= 4px on hero cards");
+    assert_eq!(atom_sec["source"], "studio/test");
+    assert_eq!(atom_sec["category"], "taste");
+    assert_eq!(atom_sec["visual_ref_info"], "PNG 1x1 px, 33 bytes");
+    let caps = cv["capabilities"].as_array().unwrap();
+    assert_eq!(caps.iter().find(|c| c["id"] == "cap-portable-lint").unwrap()["status"], "PORTABLE_ONLY");
+    assert_eq!(caps.iter().find(|c| c["id"] == "cap-local-box").unwrap()["status"], "UNRESOLVED_CAPABILITY");
+
+    let ctx_m = f
+        .cli()
+        .args([
+            "context",
+            "--vault",
+            vault.to_str().unwrap(),
+            "--config",
+            cfg.to_str().unwrap(),
+            "--cwd",
+            repo.to_str().unwrap(),
+            "--facets=ui",
+            "--format=md",
+        ])
+        .output()
+        .unwrap();
+    let md = String::from_utf8_lossy(&ctx_m.stdout);
+    assert!(md.contains("- vault: `"), "{md}");
+    assert!(md.contains("> **Summary**: Keep blur <= 4px on hero cards"), "{md}");
+    assert!(md.contains("source=studio/test"), "{md}");
+
+    // Portable-only capability passes --strict-caps cleanly when local-box is configured.
+    fs::write(
+        &cfg,
+        format!(
+            "default_vault = {:?}\n[capabilities.cap-local-box]\nprobe = \"echo ok\"\n",
+            vault.to_str().unwrap()
+        ),
+    )
+    .unwrap();
+    let sc = f
+        .cli()
+        .args([
+            "context",
+            "--config",
+            cfg.to_str().unwrap(),
+            "--cwd",
+            repo.to_str().unwrap(),
+            "--probe",
+            "--strict-caps",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(sc.status.code(), Some(0), "{sc:?}");
+
+    // Secret rejection names triggering field without leaking secret.
+    let fake = format!("ghp_{}", "x".repeat(24));
+    let sec = f
+        .cli()
+        .args([
+            "capture",
+            "--vault",
+            vault.to_str().unwrap(),
+            "--category=pitfall",
+            "--authority=agent-inferred",
+            "--scope=global",
+            "--summary",
+            "Safe summary",
+            "--body",
+            &fake,
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(sec.status.code(), Some(1));
+    let sec_err = String::from_utf8_lossy(&sec.stderr);
+    assert!(sec_err.contains("--body") && !sec_err.contains(&fake), "{sec_err}");
+
+    // Prefix-only slug must fail instead of writing `.md`.
+    let bad_new = f
+        .cli()
+        .args(["new", "capability", "cap-", "--vault", vault.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(bad_new.status.code(), Some(1), "{bad_new:?}");
+
+    // Archived capability must NOT be treated as PORTABLE_ONLY under --strict-caps.
+    fs::write(
+        vault.join("20-env/portable-lint.md"),
+        "---\nid: cap-portable-lint\nkind: capability\nstatus: archived\nsummary: Archived\nread_when: [lint]\nrequires_local: false\n---\n",
+    )
+    .unwrap();
+    let arch = f
+        .cli()
+        .args([
+            "context",
+            "--config",
+            cfg.to_str().unwrap(),
+            "--cwd",
+            repo.to_str().unwrap(),
+            "--strict-caps",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(arch.status.code(), Some(4), "{arch:?}");
+
+    // WebP VP8L 1x1 placeholder detection.
+    let mut webp = b"RIFF\x1a\x00\x00\x00WEBPVP8L\x0d\x00\x00\x00\x2f\x00\x00\x00\x00".to_vec();
+    webp.extend_from_slice(&[0u8; 8]);
+    let webp_path = vault.join("99-assets/tiny.webp");
+    fs::write(&webp_path, webp).unwrap();
+    let wi = inspect_visual_asset(&webp_path);
+    assert_eq!(wi.format, "WebP");
+    assert_eq!((wi.width, wi.height), (Some(1), Some(1)));
+    assert!(wi.is_tiny_placeholder());
 }

@@ -69,10 +69,14 @@ pub(crate) fn validate_slug(slug:&str) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn validate_text(s:&str) -> Result<()> {
-    if find_secret(s) {return Err("potential secret detected".into());}
-    if has_home_path(s) {return Err("hardcoded user home path detected".into());}
+pub(crate) fn validate_text_field(field:&str, s:&str) -> Result<()> {
+    if find_secret(s) {return Err(format!("potential secret detected in {field}"));}
+    if has_home_path(s) {return Err(format!("hardcoded user home path detected in {field}"));}
     Ok(())
+}
+
+pub(crate) fn validate_text(s:&str) -> Result<()> {
+    validate_text_field("input", s)
 }
 
 pub(crate) fn date(now:SystemTime) -> Result<String> {
@@ -145,7 +149,12 @@ pub(crate) fn write_doc(root:&Path, relative:&Path, id:&str, data:&str, force:bo
         if protected.is_some_and(|p|current.starts_with(p)) {return Err("refusing to write inside --cwd".into());}
     }
     if let Ok(meta) = path.symlink_metadata() {
-        if !force || !meta.is_file() {return Err(format!("file already exists: {}",relative.display()));}
+        if !force || !meta.is_file() {
+            return Err(format!(
+                "file already exists: {} (pass --force to overwrite)",
+                relative.display()
+            ));
+        }
     }
     fs::create_dir_all(dir).map_err(|e|e.to_string())?;
     let canon_dir = dir.canonicalize().map_err(|e| e.to_string())?;
@@ -197,19 +206,18 @@ pub(crate) fn run(args:&Args,config:&ResolvedConfig) -> Result<u8> {
     };
     for key in ["--summary","--scope","--source","--slug","--facets","--supersedes","--visual-ref"] {
         if let Some(value) = args.get(key) {
-            validate_text(value)?;
+            validate_text_field(key, value)?;
             if value.contains(['\n','\r']) {return Err(format!("{key} must use a single line"));}
         }
     }
-    validate_text(&body)?;
+    validate_text_field(if args.flag("--body-file") { "--body-file" } else { "--body" }, &body)?;
     if !matches!(category,"feedback"|"taste"|"pitfall"|"env"|"decision") {return Err("invalid category".into());}
     if !matches!(authority,"user-confirmed"|"agent-inferred") {return Err("invalid authority".into());}
     if !valid_scope(scope) {return Err("invalid scope".into());}
     if summary.chars().count()>160 {return Err("summary must have 1 to 160 characters".into());}
     if let Some(value) = slug {validate_slug(value)?;}
     if let Some(target) = args.get("--visual-ref") {
-        visual_ref(&config.vault_root, target, &config.vault_config.roles.captures)
-            .map_err(|e|format!("visual_ref: {e}"))?;
+        visual_ref(&config.vault_root, target, &config.vault_config.roles.captures)?;
     }
     let now = SystemTime::now();
     let day = date(now)?;

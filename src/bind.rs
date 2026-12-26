@@ -5,7 +5,8 @@ pub(crate) fn run(args:&Args,config:&ResolvedConfig) -> Result<u8> {
     validate_slug(&args.slug)?;
     let id = format!("proj-{}",args.slug);
     let kind = args.get("--type").unwrap_or("repo");
-    let summary = args.get("--summary").unwrap_or(&args.slug);
+    let default_summary = format!("Personal overlay and bindings for {} ({kind})", args.slug);
+    let summary = args.get("--summary").unwrap_or(&default_summary);
     let cwd = args.get("--cwd").unwrap_or(".");
     let detect = kind=="repo" || args.flag("--cwd");
     let checkout = inspect(cwd,detect)?;

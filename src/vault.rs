@@ -91,6 +91,153 @@ pub fn visual_ref(vault_root: &Path, raw_rel: &str, captures_role: &str) -> Resu
 }
 
 #[derive(Debug, Clone)]
+pub struct VisualAssetInfo {
+    pub bytes: u64,
+    pub format: &'static str,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+}
+
+impl VisualAssetInfo {
+    pub fn is_tiny_placeholder(&self) -> bool {
+        self.width
+            .zip(self.height)
+            .is_some_and(|(w, h)| w < 16 || h < 16)
+    }
+
+    pub fn summary(&self) -> String {
+        match (self.width, self.height) {
+            (Some(w), Some(h)) => format!("{} {}x{} px, {} bytes", self.format, w, h, self.bytes),
+            _ => format!("{}, {} bytes", self.format, self.bytes),
+        }
+    }
+}
+
+pub fn inspect_visual_asset(abs_path: &Path) -> VisualAssetInfo {
+    let bytes = fs::metadata(abs_path).map(|m| m.len()).unwrap_or(0);
+    let data = fs::File::open(abs_path)
+        .ok()
+        .and_then(|f| {
+            use std::io::Read;
+            let mut buf = Vec::new();
+            let _ = f.take(65_536).read_to_end(&mut buf);
+            Some(buf)
+        })
+        .unwrap_or_default();
+
+    // PNG signature + IHDR chunk.
+    if data.len() >= 24
+        && &data[0..8] == b"\x89PNG\r\n\x1a\n"
+        && &data[12..16] == b"IHDR"
+    {
+        let w = u32::from_be_bytes([data[16], data[17], data[18], data[19]]);
+        let h = u32::from_be_bytes([data[20], data[21], data[22], data[23]]);
+        return VisualAssetInfo {
+            bytes,
+            format: "PNG",
+            width: Some(w),
+            height: Some(h),
+        };
+    }
+
+    // GIF header.
+    if data.len() >= 10 && (&data[0..6] == b"GIF87a" || &data[0..6] == b"GIF89a") {
+        let w = u16::from_le_bytes([data[6], data[7]]) as u32;
+        let h = u16::from_le_bytes([data[8], data[9]]) as u32;
+        return VisualAssetInfo {
+            bytes,
+            format: "GIF",
+            width: Some(w),
+            height: Some(h),
+        };
+    }
+
+    // JPEG SOF0/SOF1/SOF2 marker scan.
+    if data.len() >= 4 && data[0] == 0xFF && data[1] == 0xD8 {
+        let mut i = 2;
+        while i + 9 < data.len() {
+            if data[i] != 0xFF {
+                i += 1;
+                continue;
+            }
+            let marker = data[i + 1];
+            if matches!(marker, 0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF) {
+                let h = u16::from_be_bytes([data[i + 5], data[i + 6]]) as u32;
+                let w = u16::from_be_bytes([data[i + 7], data[i + 8]]) as u32;
+                return VisualAssetInfo {
+                    bytes,
+                    format: "JPEG",
+                    width: Some(w),
+                    height: Some(h),
+                };
+            }
+            if marker == 0xD9 || marker == 0xDA {
+                break;
+            }
+            let seg_len = u16::from_be_bytes([data[i + 2], data[i + 3]]) as usize;
+            if seg_len < 2 {
+                break;
+            }
+            i += 2 + seg_len;
+        }
+        return VisualAssetInfo {
+            bytes,
+            format: "JPEG",
+            width: None,
+            height: None,
+        };
+    }
+
+    // WebP VP8X / VP8L / VP8 header.
+    if data.len() >= 30 && &data[0..4] == b"RIFF" && &data[8..12] == b"WEBP" {
+        if &data[12..16] == b"VP8X" {
+            let w = 1 + u32::from_le_bytes([data[24], data[25], data[26], 0]);
+            let h = 1 + u32::from_le_bytes([data[27], data[28], data[29], 0]);
+            return VisualAssetInfo {
+                bytes,
+                format: "WebP",
+                width: Some(w),
+                height: Some(h),
+            };
+        }
+        if &data[12..16] == b"VP8L" && data[20] == 0x2F {
+            let bits = u32::from_le_bytes([data[21], data[22], data[23], data[24]]);
+            let w = (bits & 0x3FFF) + 1;
+            let h = ((bits >> 14) & 0x3FFF) + 1;
+            return VisualAssetInfo {
+                bytes,
+                format: "WebP",
+                width: Some(w),
+                height: Some(h),
+            };
+        }
+        if &data[12..16] == b"VP8 " && data[23..26] == [0x9D, 0x01, 0x2A] {
+            let w = u16::from_le_bytes([data[26], data[27]]) as u32 & 0x3FFF;
+            let h = u16::from_le_bytes([data[28], data[29]]) as u32 & 0x3FFF;
+            return VisualAssetInfo {
+                bytes,
+                format: "WebP",
+                width: Some(w),
+                height: Some(h),
+            };
+        }
+        return VisualAssetInfo {
+            bytes,
+            format: "WebP",
+            width: None,
+            height: None,
+        };
+    }
+
+    VisualAssetInfo {
+        bytes,
+        format: "asset",
+        width: None,
+        height: None,
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct Vault {
     pub root: PathBuf,
     pub root_files: Vec<RootDoc>,

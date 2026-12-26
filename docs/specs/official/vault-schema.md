@@ -25,3 +25,5 @@
 - 使用严格有界 YAML 子集（默认含分隔符 `<=20` 行，禁 Tab 缩进、重复键、块标量 `|`/`>`）。
 - 机器引用文档以稳定 `id:` 解耦物理路径；普通正文 Markdown 链接仅服务于人类图谱浏览，绝不自动递归加载。
 - 原子观察卡使用 `obs-YYYYMMDD-<6-base36>` 抗冲突 ID，并通过 `incorporates` / `supersedes` 实现乱序同步下的确定性抑制。
+- 常青文档不依赖知识库内的静态模板目录，统一由 `engram new <kind> <slug>` 内置生成；`AGENTS.md` 与 `skills/engram/SKILL.md` 声明必记内容触发规则（踩坑记录、排障思路、用户纠正/审美、环境发现、架构取舍）。
+- 视觉参考资产（`visual_ref`）须位于知识库内且避开 `captures`；`engram context` 会读取图片头信息（PNG/GIF/JPEG/WebP），若尺寸 `<16x16 px` 则发出占位图不可用告警。

@@ -2,7 +2,7 @@ use crate::cli::Args;
 use crate::config::ResolvedConfig;
 use crate::doctor::{resolve_capability, CapabilityStatus};
 use crate::project_match::{inspect, match_project, ProjectMatch};
-use crate::vault::{visual_ref, Vault, VaultDoc};
+use crate::vault::{inspect_visual_asset, norm_rel, visual_ref, Vault, VaultDoc};
 use crate::Result;
 use serde::Serialize;
 use std::collections::BTreeSet;
@@ -19,6 +19,7 @@ pub struct PreviewItem {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct MissingRequired {
+    pub code: &'static str,
     pub id: String,
     pub reason: String,
 }
@@ -47,9 +48,18 @@ pub struct ContextReceipt {
 pub struct ContextSection {
     pub section: String,
     pub id: Option<String>,
+    pub kind: Option<String>,
+    pub category: Option<String>,
+    pub scope: Option<String>,
+    pub summary: Option<String>,
+    pub facets: Vec<String>,
+    pub source: Option<String>,
+    pub created: Option<String>,
     pub path: String,
     pub authority: Option<String>,
     pub visual_ref: Option<String>,
+    pub visual_ref_abs: Option<String>,
+    pub visual_ref_info: Option<String>,
     pub content: String,
 }
 
@@ -120,6 +130,15 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
     let mut warnings: Vec<String> = Vec::new();
     let mut sections: Vec<ContextSection> = Vec::new();
 
+    for (role, rel) in cfg.vault_config.roles.entries() {
+        let cleaned = norm_rel(rel);
+        if !cfg.vault_root.join(&cleaned).is_dir() {
+            warnings.push(format!(
+                "engram.toml: role '{role}' directory does not exist: '{cleaned}' (if renamed in Obsidian, update [roles].{role} in engram.toml)"
+            ));
+        }
+    }
+
     for (dup_id, idxs) in &vault.id_index {
         if idxs.len() > 1 {
             warnings.push(format!(
@@ -133,8 +152,14 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         if loaded_doc_indices.contains(&idx) {
             return true;
         }
-        let body = doc.body();
-        let cost = body.chars().count();
+        let body = doc.body().trim().to_string();
+        let meta_cost = doc.meta.summary.as_deref().map_or(0, |s| s.chars().count())
+            + doc.meta.category.as_deref().map_or(0, |s| s.chars().count())
+            + doc.meta.scope.as_deref().map_or(0, |s| s.chars().count())
+            + doc.meta.source.as_deref().map_or(0, |s| s.chars().count())
+            + doc.meta.created.as_deref().map_or(0, |s| s.chars().count())
+            + doc.meta.facets.iter().map(|s| s.chars().count() + 1).sum::<usize>();
+        let cost = meta_cost + body.chars().count();
         if used_chars + cost > budget {
             omitted_by_budget.push(PreviewItem {
                 id: doc.meta.id.clone(),
@@ -156,10 +181,24 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
             }
         }
         let mut vr_out = None;
+        let mut vr_abs = None;
+        let mut vr_info = None;
         if check_visual {
             if let Some(ref vr) = doc.meta.visual_ref {
                 match visual_ref(&cfg.vault_root, vr, &cfg.vault_config.roles.captures) {
-                    Ok(_) => vr_out = Some(vr.clone()),
+                    Ok(abs) => {
+                        let info = inspect_visual_asset(&abs);
+                        if info.is_tiny_placeholder() {
+                            if let (Some(w), Some(h)) = (info.width, info.height) {
+                                warns.push(format!(
+                                    "visual_ref '{vr}' is a tiny placeholder ({w}x{h} px); not sufficient for visual review"
+                                ));
+                            }
+                        }
+                        vr_info = Some(info.summary());
+                        vr_abs = Some(abs.display().to_string());
+                        vr_out = Some(vr.clone());
+                    }
                     Err(e) => {
                         warns.push(format!("{} visual_ref invalid: {e}", doc.rel_path));
                         vr_out = Some(format!("{vr} (MISSING)"));
@@ -170,9 +209,18 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         sections.push(ContextSection {
             section: section.to_string(),
             id: doc.meta.id.clone(),
+            kind: doc.meta.kind.clone(),
+            category: doc.meta.category.clone(),
+            scope: doc.meta.scope.clone(),
+            summary: doc.meta.summary.clone(),
+            facets: doc.meta.facets.clone(),
+            source: doc.meta.source.clone(),
+            created: doc.meta.created.clone(),
             path: doc.rel_path.clone(),
             authority: doc.meta.authority.clone(),
             visual_ref: vr_out,
+            visual_ref_abs: vr_abs,
+            visual_ref_info: vr_info,
             content: body,
         });
         true
@@ -263,19 +311,20 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
             .get(cap_id)
             .filter(|v| v.len() == 1)
             .map(|v| v[0]);
-        let cap_doc = cap_idx.map(|i| &vault.docs[i]);
-        if let Some(i) = cap_idx {
-            if doc_is_active(&vault.docs[i], &vault) {
-                add_doc("capability", i, &vault.docs[i], true, &mut warnings);
-            } else {
-                warnings.push(format!("bound capability '{cap_id}' doc is inactive or suppressed"));
-            }
+        let cap_doc = cap_idx
+            .map(|i| &vault.docs[i])
+            .filter(|d| doc_is_active(d, &vault) && d.kind() == "capability");
+        if let Some(d) = cap_doc {
+            add_doc("capability", cap_idx.unwrap(), d, true, &mut warnings);
+        } else if cap_idx.is_some() {
+            warnings.push(format!("bound capability '{cap_id}' doc is inactive, suppressed, or not kind: capability"));
         } else {
             warnings.push(format!("bound capability '{cap_id}' has no unique capability doc in vault"));
         }
         capabilities.push(resolve_capability(
             cap_id,
             cap_doc.is_some_and(|d| d.meta.requires_local),
+            cap_doc.is_some(),
             cap_doc.map(|d| d.rel_path.clone()),
             cap_doc.and_then(|d| d.meta.summary.clone()),
             cfg.capabilities.get(cap_id),
@@ -308,12 +357,6 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         if doc.meta.kind.as_deref() != Some("atom") || doc.frontmatter_error.is_some() {
             continue;
         }
-        let is_sup = doc.meta.is_inactive()
-            || doc.meta.id.as_deref().is_some_and(|id| vault.is_suppressed(id));
-        if is_sup {
-            suppressed_count += 1;
-            continue;
-        }
         let Some(ref scope) = doc.meta.scope else {
             continue;
         };
@@ -334,9 +377,16 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         } else {
             facets_overlap(&doc.meta.facets, &active_facets)
         };
-        if facet_match {
-            candidate_atoms.push(idx);
+        if !facet_match {
+            continue;
         }
+        let is_sup = doc.meta.is_inactive()
+            || doc.meta.id.as_deref().is_some_and(|id| vault.is_suppressed(id));
+        if is_sup {
+            suppressed_count += 1;
+            continue;
+        }
+        candidate_atoms.push(idx);
     }
 
     candidate_atoms.sort_by(|&a, &b| {
@@ -423,6 +473,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         }
         if vault.id_index.get(req_id).is_some_and(|v| v.len() > 1) {
             missing_required.push(MissingRequired {
+                code: "MISSING_REQUIRED_RECORD",
                 id: req_id.clone(),
                 reason: "ambiguous_duplicate_id".to_string(),
             });
@@ -454,6 +505,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
             "not_found_in_vault".to_string()
         };
         missing_required.push(MissingRequired {
+            code: "MISSING_REQUIRED_RECORD",
             id: req_id.clone(),
             reason,
         });
@@ -510,6 +562,7 @@ fn format_markdown(out: &ContextOutput) -> String {
     let r = &out.receipt;
     let mut s = String::new();
     s.push_str("## Context Receipt\n\n");
+    s.push_str(&format!("- vault: `{}`\n", r.vault));
     s.push_str(&format!("- host: `{}`\n", r.host));
     s.push_str(&format!("- cwd: `{}`\n", r.cwd));
     s.push_str(&format!(
@@ -614,12 +667,42 @@ fn format_markdown(out: &ContextOutput) -> String {
             .unwrap_or_default();
         s.push_str(&format!("\n## [{}] {label}{auth}\n", sec.section));
         s.push_str(&format!("_path: `{}`_\n", sec.path));
-        if let Some(ref vr) = sec.visual_ref {
-            s.push_str(&format!("_visual_ref: `{vr}`_\n"));
+        let mut meta_bits = Vec::new();
+        if let Some(ref k) = sec.kind {
+            meta_bits.push(format!("kind={k}"));
         }
-        s.push('\n');
-        s.push_str(sec.content.trim());
-        s.push('\n');
+        if let Some(ref cat) = sec.category {
+            meta_bits.push(format!("category={cat}"));
+        }
+        if let Some(ref sc) = sec.scope {
+            meta_bits.push(format!("scope={sc}"));
+        }
+        if !sec.facets.is_empty() {
+            meta_bits.push(format!("facets={}", sec.facets.join(",")));
+        }
+        if let Some(ref src) = sec.source {
+            meta_bits.push(format!("source={src}"));
+        }
+        if let Some(ref cr) = sec.created {
+            meta_bits.push(format!("created={cr}"));
+        }
+        if !meta_bits.is_empty() {
+            s.push_str(&format!("_meta: {}_\n", meta_bits.join(" | ")));
+        }
+        if let Some(ref vr) = sec.visual_ref {
+            match &sec.visual_ref_info {
+                Some(info) => s.push_str(&format!("_visual_ref: `{vr}` ({info})_\n")),
+                None => s.push_str(&format!("_visual_ref: `{vr}`_\n")),
+            }
+        }
+        if let Some(ref sum) = sec.summary {
+            s.push_str(&format!("\n> **Summary**: {sum}\n"));
+        }
+        if !sec.content.is_empty() {
+            s.push('\n');
+            s.push_str(&sec.content);
+            s.push('\n');
+        }
     }
 
     if !out.previews.is_empty() {
