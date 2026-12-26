@@ -79,11 +79,15 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
 
     let (id, rel_path, body) = match kind {
         "core" => {
-            let id = if slug == "core" { "core".to_string() } else { format!("core-{slug}") };
-            let file = if slug == "core" { "CORE.md".to_string() } else { format!("{slug}.md") };
+            if slug != "core" {
+                eprintln!(
+                    "engram: note: normalizing core note to {}/CORE.md (id: core)",
+                    norm_rel(&roles.me)
+                );
+            }
             (
-                id,
-                Path::new(&norm_rel(&roles.me)).join(file),
+                "core".to_string(),
+                Path::new(&norm_rel(&roles.me)).join("CORE.md"),
                 "# Core Profile & Collaboration Contract\n\n## Communication Contract\n<!-- Preferred tone, output density, decision checkpoints -->\n\n## Workflow Rhythm\n<!-- Fast-path vs rigorous gates -->\n\n## Red Lines\n<!-- Non-negotiable privacy, sync, and safety boundaries -->\n".to_string(),
             )
         }

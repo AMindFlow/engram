@@ -1575,3 +1575,107 @@ fn opt_pass_7_document_language_convention_and_localized_related_headings() {
     let sec_ctx = f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--format=json"]).output().unwrap();
     assert!(!String::from_utf8_lossy(&sec_ctx.stdout).contains(&fake_tok));
 }
+
+#[test]
+fn opt_pass_8_distillation_recall_core_canonical_and_bind_i18n() {
+    let f = TempFixture::new();
+    let vault = f.0.join("vault");
+    let cfg = f.0.join("cfg.toml");
+    let unbound = f.0.join("new-app");
+    fs::create_dir_all(&unbound).unwrap();
+    assert!(f.cli().args(["init", "--target", vault.to_str().unwrap(), "--lang", "中文"]).output().unwrap().status.success());
+    fs::write(&cfg, format!("host = \"h8\"\ndefault_vault = {:?}\n", vault.to_str().unwrap())).unwrap();
+
+    // 1. `engram new core profile` normalizes to 10-me/CORE.md (id: core).
+    let nc = f.cli().args(["new", "core", "profile", "--config", cfg.to_str().unwrap(), "--summary", "核心偏好", "--body", "默认用中文沟通并保持简洁。"]).output().unwrap();
+    assert_eq!(nc.status.code(), Some(0), "{nc:?}");
+    assert!(vault.join("10-me/CORE.md").is_file());
+    assert!(!vault.join("10-me/profile.md").exists());
+    let core_txt = fs::read_to_string(vault.join("10-me/CORE.md")).unwrap();
+    assert!(core_txt.contains("id: core\n"), "{core_txt}");
+
+    // Non-canonical and duplicate active core trigger check warnings.
+    fs::write(vault.join("10-me/extra-core.md"), "---\nid: core-extra\nkind: core\nsummary: 额外核心\n---\n内容。\n").unwrap();
+    let chk_dup = f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert_eq!(chk_dup.status.code(), Some(1));
+    let dup_out = String::from_utf8_lossy(&chk_dup.stdout);
+    assert!(dup_out.contains("should live at '10-me/CORE.md'"), "{dup_out}");
+    assert!(dup_out.contains("multiple active core docs"), "{dup_out}");
+    fs::remove_file(vault.join("10-me/extra-core.md")).unwrap();
+
+    // 2. Facet-matched taste auto-loads in an unbound directory, keeping incorporated atom suppressed cleanly.
+    let c_taste = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=taste", "--authority=user-confirmed", "--scope=global", "--facets=ui", "--summary", "下载后提示请到下载里看看", "--body", "避免冒称已存好。"]).output().unwrap();
+    let taste_atom = String::from_utf8_lossy(&c_taste.stdout).lines().find_map(|l| l.strip_prefix("engram-ref: ")).unwrap().trim().to_string();
+    let nt = f.cli().args(["new", "taste", "quiet-ui", "--config", cfg.to_str().unwrap(), "--facets", "ui", "--incorporates", &taste_atom, "--summary", "安静旧画册界面", "--body", "下载按钮点完提示请到下载里看看。"]).output().unwrap();
+    assert_eq!(nt.status.code(), Some(0), "{nt:?}");
+
+    // Global atom incorporated ONLY by an out-of-scope project MUST NOT be suppressed.
+    let c_proj_own = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=feedback", "--authority=user-confirmed", "--scope=global", "--facets=ui", "--summary", "表单出错紧挨输入框提示", "--body", "直接给出可试示例值。"]).output().unwrap();
+    let out_atom = String::from_utf8_lossy(&c_proj_own.stdout).lines().find_map(|l| l.strip_prefix("engram-ref: ")).unwrap().trim().to_string();
+    fs::create_dir_all(vault.join("40-projects/other-app")).unwrap();
+    fs::write(
+        vault.join("40-projects/other-app/README.md"),
+        format!("---\nid: proj-other-app\nkind: project\ntype: infra\nstatus: active\ndoc_language: 中文\nincorporates: [{out_atom}]\nsummary: 其他项目\n---\n# other-app\n"),
+    )
+    .unwrap();
+
+    // Unbound new directory with --facets ui MUST load taste-quiet-ui AND keep out_atom (with warning).
+    let ctx: Value = serde_json::from_slice(
+        &f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--cwd", unbound.to_str().unwrap(), "--facets", "ui", "--format=json"]).output().unwrap().stdout,
+    )
+    .unwrap();
+    let loaded = ctx["loaded_ids"].to_string();
+    assert!(loaded.contains("taste-quiet-ui"), "taste must auto-load: {ctx}");
+    assert!(loaded.contains(&out_atom), "atom owned only by out-of-scope project must stay loaded: {ctx}");
+    assert!(!loaded.contains(&taste_atom), "atom owned by loaded taste should stay suppressed: {ctx}");
+    assert!(ctx["warnings"].to_string().contains("keeping raw atom in context"), "{ctx}");
+
+    // Incorporated by an active craft doc (not yet matched) auto-loads craft doc cleanly.
+    let c_craft = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=decision", "--authority=user-confirmed", "--scope=global", "--facets=cli", "--summary", "导出纯文字 txt", "--body", "方便双击阅读。"]).output().unwrap();
+    let craft_atom = String::from_utf8_lossy(&c_craft.stdout).lines().find_map(|l| l.strip_prefix("engram-ref: ")).unwrap().trim().to_string();
+    assert!(f.cli().args(["new", "craft", "local-export", "--config", cfg.to_str().unwrap(), "--facets", "export", "--incorporates", &craft_atom, "--summary", "本地导出准则", "--body", "优先导出中文 txt。"]).output().unwrap().status.success());
+    let ctx_cli: Value = serde_json::from_slice(
+        &f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--cwd", unbound.to_str().unwrap(), "--facets", "cli", "--format=json"]).output().unwrap().stdout,
+    )
+    .unwrap();
+    assert!(ctx_cli["loaded_ids"].to_string().contains("craft-local-export"), "{ctx_cli}");
+    assert!(!ctx_cli["loaded_ids"].to_string().contains(&craft_atom), "{ctx_cli}");
+
+    // 3. `bind --doc-lang 中文` renders Chinese headings and skips extra ## Notes when --notes starts with ##.
+    assert!(f.cli().args(["new", "capability", "local-py", "--config", cfg.to_str().unwrap(), "--facets", "code", "--summary", "本机 Python", "--body", "使用系统自带 Python 3。"]).output().unwrap().status.success());
+    let b = f.cli().args([
+        "bind", "zh-demo", "--type", "infra", "--config", cfg.to_str().unwrap(),
+        "--doc-lang", "中文", "--cap", "cap-local-py", "--apply", "taste-quiet-ui",
+        "--constraint", "纯离线运行", "--summary", "中文绑定测试",
+        "--notes", "## 项目说明\n这是真实内容。",
+    ]).output().unwrap();
+    assert_eq!(b.status.code(), Some(0), "{b:?}");
+    let btxt = fs::read_to_string(vault.join("40-projects/zh-demo/README.md")).unwrap();
+    assert!(btxt.contains("## 本机环境能力"), "{btxt}");
+    assert!(btxt.contains("## 适用的个人偏好与经验"), "{btxt}");
+    assert!(btxt.contains("## 项目约束"), "{btxt}");
+    assert!(!btxt.contains("## Notes"), "{btxt}");
+    assert!(!btxt.contains("## 备注"), "{btxt}");
+
+    // Cross-review P2 regressions:
+    // (a) Project-scoped taste under 40-projects/other-app/ MUST NOT auto-load in unbound dir.
+    fs::write(
+        vault.join("40-projects/other-app/taste-local.md"),
+        "---\nid: taste-other-only\nkind: taste\nsummary: 仅限其他项目\nread_when: [ui]\nfacets: [ui]\n---\n仅限其他项目规则。\n",
+    )
+    .unwrap();
+    let ctx_iso: Value = serde_json::from_slice(
+        &f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--cwd", unbound.to_str().unwrap(), "--facets", "ui", "--format=json"]).output().unwrap().stdout,
+    )
+    .unwrap();
+    assert!(!ctx_iso["loaded_ids"].to_string().contains("taste-other-only"), "{ctx_iso}");
+
+    // (b) `--doc-lang "Simplified Chinese"` renders Chinese binding headings.
+    let b2 = f.cli().args([
+        "bind", "zh-en-name", "--type", "infra", "--config", cfg.to_str().unwrap(),
+        "--doc-lang", "Simplified Chinese", "--constraint", "纯本地", "--summary", "英文中文名",
+    ]).output().unwrap();
+    assert_eq!(b2.status.code(), Some(0), "{b2:?}");
+    let b2txt = fs::read_to_string(vault.join("40-projects/zh-en-name/README.md")).unwrap();
+    assert!(b2txt.contains("## 项目约束"), "{b2txt}");
+}

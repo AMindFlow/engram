@@ -474,7 +474,7 @@ fn project_fixture() -> Fixture {
     let f = Fixture::new();
     f.init();
     f.write(
-        "10-me/core.md",
+        "10-me/CORE.md",
         "---\nkind: core\nid: core\nsummary: Core\n---\nCore instructions\n",
     );
     f.write("40-projects/sample/README.md", PROJECT);
@@ -539,8 +539,8 @@ fn check_reports_invalid_metadata_references_and_secrets_in_code() {
             "40-projects/sample/README.md",
             PROJECT.replace("other.md", "absent.md"),
         ),
-        ("10-me/core.md", "---\nkind: core\nid: core\n---\n".to_string()),
-        ("10-me/core.md", "---\nid: core\nsummary: Core\n---\n".to_string()),
+        ("10-me/CORE.md", "---\nkind: core\nid: core\n---\n".to_string()),
+        ("10-me/CORE.md", "---\nid: core\nsummary: Core\n---\n".to_string()),
         (
             "00-inbox/atoms/first.md",
             format!("{ATOM}\n```text\n{secret}\n```\n"),

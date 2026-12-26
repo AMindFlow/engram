@@ -198,6 +198,8 @@ pub fn check_vault(cfg: &ResolvedConfig) -> Result<CheckReport> {
     }
 
     // 5. Check every managed doc.
+    let canonical_core_rel = format!("{}/CORE.md", norm_rel(&cfg.vault_config.roles.me));
+    let mut active_core_paths: Vec<String> = Vec::new();
     for doc in &vault.docs {
         report.checked_files += 1;
         report.managed_files += 1;
@@ -206,6 +208,15 @@ pub fn check_vault(cfg: &ResolvedConfig) -> Result<CheckReport> {
             report.errors.push(format!("{}: {err}", doc.rel_path));
         } else {
             validate_meta(doc, &vault, &cfg.vault_root, &cfg.vault_config.roles.captures, &mut report);
+            if !doc.meta.is_inactive() && doc.meta.kind.as_deref() == Some("core") {
+                active_core_paths.push(doc.rel_path.clone());
+                if doc.rel_path != canonical_core_rel {
+                    report.warnings.push(format!(
+                        "{}: core doc should live at '{canonical_core_rel}' so manual fallback finds it deterministically",
+                        doc.rel_path
+                    ));
+                }
+            }
             let budget = match doc.meta.kind.as_deref() {
                 Some("core") => cfg.vault_config.budgets.core_lines,
                 Some("atom") => cfg.vault_config.budgets.atom_lines,
@@ -257,6 +268,13 @@ pub fn check_vault(cfg: &ResolvedConfig) -> Result<CheckReport> {
             &by_basename,
             &mut report,
         );
+    }
+
+    if active_core_paths.len() > 1 {
+        report.warnings.push(format!(
+            "multiple active core docs found ({}); consolidate into '{canonical_core_rel}'",
+            active_core_paths.join(", ")
+        ));
     }
 
     Ok(report)

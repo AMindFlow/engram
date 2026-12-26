@@ -102,17 +102,23 @@ Humans rarely say "capture an atom" or "run a distillation pass" — recognize i
 - When working in an **unbound repo** (`matched_project: none`), proactively create a passive overlay with `engram bind <slug> --cwd <repo-path>`.
 - When an active host capability or `cap:*` atom has **no `20-env/<cap>.md` card**, create one via `engram new capability ... --body-file ...` (keeping host-specific addresses/ports strictly in `~/.config/engram/config.toml`).
 - When the user naturally asks to **"organize / tidy up notes for Obsidian"** OR when `engram inbox` flags clusters `[READY_TO_DISTILL]` (`>= 3` atoms), distill them into cohesive, cross-linked curated docs (`10-me/`, `20-env/`, `30-craft/`, `40-projects/`) with `incorporates: [<obs-ids>]` and update relevant `40-projects/<slug>/README.md` overlays via `bind --update --apply ... --cap ...`.
+- **Distillation & scope discipline**:
+  - Keep global vault language and per-project language distinct (never generalize one project's language confirmation into "all future projects use X" in `10-me/CORE.md` unless the user explicitly asked for it).
+  - Clearly distinguish **user-confirmed preferences** from **agent implementation suggestions** (e.g., exact hex codes, fonts, script idioms) inside curated taste/craft docs.
+  - Always keep the core profile at `10-me/CORE.md` (`id: core`). After major distillation, run `engram context --cwd <unbound-dir> --facets <...>` to verify cross-project recall works (distilled rules appear in `sections`, not only in previews).
+  - When a project-scoped atom is fully absorbed into `40-projects/<slug>/README.md`, record its `obs-...` ID in `incorporates:` (via `engram merge proj-<slug> --incorporates <obs-id>`) so `engram inbox` stays tidy.
 - **Protection rule**: Never silently overwrite or delete existing human-edited curated notes in `10-me/`, `20-env/`, `30-craft/`, or `40-projects/` without user confirmation; create new notes or confirm before replacing human prose.
 
 ## 4. Silent Chat Etiquette (Zero-Plumbing Human Replies)
 
+- **Silent by default on routine captures**: Do NOT append repetitive "I saved that to your notes" / "顺手记进笔记里了" meta-chatter after normal turns! Record silently and show memory through action. ONLY mention notes when: (a) confirming global/project document language, (b) the user explicitly asks to inspect/organize notes or asks whether you remembered something, or (c) surfacing a conflict needing user confirmation.
+- **Match user communication register**: With everyday/non-technical users, lead with what changed and how to try it — avoid dumping internal QA mechanics ("headless browser", "code review", "race condition", "Retina capture") unless asked.
 - When talking to a human developer who did NOT ask about `engram` internals, **NEVER** mention:
   - `engram` CLI commands or flags (`check --strict`, `inbox`, `doctor`, `context`, `bind`, `merge`, `capture`, `new`)
   - Context receipt metrics or internal states (`budget`, `conflicts=0`, `omitted_by_budget`, `missing_required`, `matched_project`, `RESOLVED_UNPROBED`, `distilled/suppressed`, `pending atoms`, `UNCONFIGURED`, `doc_language`)
   - Soft internal phrasing (`frontmatter`, `read trigger`, `"27 Markdown files (24 managed)"`, `AGENTS.md` when asking about note language)
   - Raw `obs-...` / `engram-ref:` IDs or "Vault Observations Recorded" footers
 - Ask about global/project document language naturally in everyday words (e.g., *"Do you prefer your personal notes and this project's docs written in Chinese or English?"*).
-- Even after organizing notes for Obsidian, reply purely in plain human language (e.g., *"Organized your notes into linked Obsidian reference docs covering your preferences, environment guides, and debugging playbooks"*).
 - Reserve `engram-ref:` IDs and receipts strictly for explicit cross-harness handoff blocks or when the user asks about the vault.
 
 ## 5. What Must Be Recorded (Mandatory Triggers)

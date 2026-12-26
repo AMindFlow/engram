@@ -27,5 +27,6 @@
 - 机器引用文档以稳定 `id:` 解耦物理路径；普通正文 Markdown 链接仅服务于人类图谱浏览，绝不自动递归加载。
 - 原子观察卡使用 `obs-YYYYMMDD-<6-base36>` 抗冲突 ID，文件名采用可读形式 `YYYY-MM-DD-<category>-<slug>-<6char>.md`（未传 `--slug` 时从 `--summary` 自动提取 ASCII slug），并通过 `incorporates` / `supersedes` 实现乱序同步下的确定性抑制。
 - 常青文档不依赖知识库内的静态模板目录，统一由 `engram new <kind> <slug>` 内置生成（支持 `--body`/`--body-file`/`--incorporates`/`--link` 一步写出完整文档）；`engram check --strict` 对空洞策展文档、残留脚手架注释及空正文 `pitfall`/`decision` 原子卡发出警告。
-- `engram bind` 生成的项目 Overlay 正文包含 `<!-- engram:bindings:start/end -->` 标记块，自动把 `requires_cap` 与 `applies` 渲染为可点击的相对 Markdown 链接；`--update` 仅刷新标记块并无损保留其余人工正文。
+- `engram bind` 生成的项目 Overlay 正文包含 `<!-- engram:bindings:start/end -->` 标记块，自动把 `requires_cap` 与 `applies` 渲染为可点击的相对 Markdown 链接并按 `doc_language` 本地化标题；`--update` 仅刷新标记块并无损保留其余人工正文。
+- `engram context` 遵循“替代文档未加载时不静默抑制原记录”原则：面匹配的个人 `taste` 自动全文加载；`incorporated_by` 归属文档若在作用域外未能加载，原原子卡继续保留并告警。
 - 视觉参考资产（`visual_ref`）须位于知识库内且避开 `captures`；`engram context` 会读取图片头信息（PNG/GIF/JPEG/WebP），若尺寸 `<16x16 px` 则发出占位图不可用告警。

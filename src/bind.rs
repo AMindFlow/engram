@@ -70,19 +70,44 @@ fn find_standalone_marker_pair(lines: &[&str]) -> Result<Option<(usize, usize)>>
     }
 }
 
+fn is_chinese_lang(lang: Option<&str>) -> bool {
+    let Some(s) = lang else { return false };
+    let lower = s.trim().to_ascii_lowercase();
+    s.contains("中文")
+        || s.contains("汉语")
+        || s.contains("漢語")
+        || s.contains("华语")
+        || s.contains("華語")
+        || s.contains("繁体")
+        || s.contains("繁體")
+        || s.contains("简体")
+        || s.contains("簡體")
+        || lower == "zh"
+        || lower.starts_with("zh-")
+        || lower.starts_with("zh_")
+        || lower.contains("chinese")
+        || lower.contains("mandarin")
+}
+
+fn starts_with_heading(text: &str) -> bool {
+    let t = text.trim_start();
+    t.starts_with("# ") || t.starts_with("## ")
+}
+
 fn render_bindings_block(
     vault: &Vault,
     from_rel: &str,
     caps: &[String],
     applies: &[String],
     constraints: &[String],
+    is_zh: bool,
 ) -> Result<String> {
     if caps.is_empty() && applies.is_empty() && constraints.is_empty() {
         return Ok(String::new());
     }
     let mut parts = vec![BINDINGS_START.to_string()];
     if !caps.is_empty() {
-        parts.push("## Local Capabilities".to_string());
+        parts.push(if is_zh { "## 本机环境能力" } else { "## Local Capabilities" }.to_string());
         for cap_id in caps {
             if let Some(doc) = vault.find_unique(cap_id).filter(|d| d.active()) {
                 let rel = encode_md_destination(&rel_markdown_path(from_rel, &doc.rel_path));
@@ -104,7 +129,7 @@ fn render_bindings_block(
         parts.push(String::new());
     }
     if !applies.is_empty() {
-        parts.push("## Applied Taste & Craft".to_string());
+        parts.push(if is_zh { "## 适用的个人偏好与经验" } else { "## Applied Taste & Craft" }.to_string());
         for app_id in applies {
             if let Some(doc) = vault.find_unique(app_id).filter(|d| d.active()) {
                 let rel = encode_md_destination(&rel_markdown_path(from_rel, &doc.rel_path));
@@ -123,7 +148,7 @@ fn render_bindings_block(
         parts.push(String::new());
     }
     if !constraints.is_empty() {
-        parts.push("## Constraints".to_string());
+        parts.push(if is_zh { "## 项目约束" } else { "## Constraints" }.to_string());
         for c in constraints {
             parts.push(format!("- {c}"));
         }
@@ -133,12 +158,23 @@ fn render_bindings_block(
     Ok(parts.join("\n"))
 }
 
-fn append_notes_section(body: &mut String, notes: &str) {
+fn append_notes_section(body: &mut String, notes: &str, is_zh: bool) {
     let trimmed = notes.trim();
     if trimmed.is_empty() {
         return;
     }
-    if body.contains("\n## Notes\n") || body.starts_with("## Notes\n") || body.trim_end().ends_with("## Notes") {
+    if starts_with_heading(trimmed) {
+        if !body.ends_with('\n') {
+            body.push('\n');
+        }
+        body.push_str(&format!("\n{trimmed}\n"));
+        return;
+    }
+    let notes_heading = if is_zh { "## 备注" } else { "## Notes" };
+    if body.contains(&format!("\n{notes_heading}\n"))
+        || body.starts_with(&format!("{notes_heading}\n"))
+        || body.trim_end().ends_with(notes_heading)
+    {
         if !body.ends_with('\n') {
             body.push('\n');
         }
@@ -147,11 +183,11 @@ fn append_notes_section(body: &mut String, notes: &str) {
         if !body.ends_with('\n') {
             body.push('\n');
         }
-        body.push_str(&format!("\n## Notes\n{trimmed}\n"));
+        body.push_str(&format!("\n{notes_heading}\n{trimmed}\n"));
     }
 }
 
-fn build_hub_body(slug: &str, summary: &str, block: &str, notes: Option<&str>) -> String {
+fn build_hub_body(slug: &str, summary: &str, block: &str, notes: Option<&str>, is_zh: bool) -> String {
     let mut s = format!("\n# {slug}\n\n{summary}\n");
     if !block.is_empty() {
         s.push('\n');
@@ -159,8 +195,14 @@ fn build_hub_body(slug: &str, summary: &str, block: &str, notes: Option<&str>) -
         s.push('\n');
     }
     if let Some(n) = notes {
-        if !n.trim().is_empty() {
-            s.push_str(&format!("\n## Notes\n{}\n", n.trim()));
+        let trimmed = n.trim();
+        if !trimmed.is_empty() {
+            if starts_with_heading(trimmed) {
+                s.push_str(&format!("\n{trimmed}\n"));
+            } else {
+                let heading = if is_zh { "## 备注" } else { "## Notes" };
+                s.push_str(&format!("\n{heading}\n{trimmed}\n"));
+            }
         }
     }
     s
@@ -172,10 +214,11 @@ fn update_body_preserving_prose(
     old_body: &str,
     block: &str,
     notes: Option<&str>,
+    is_zh: bool,
 ) -> Result<String> {
     let default_heading = format!("# {slug}");
     if old_body.trim().is_empty() || old_body.trim() == default_heading {
-        return Ok(build_hub_body(slug, summary, block, notes));
+        return Ok(build_hub_body(slug, summary, block, notes, is_zh));
     }
     let trimmed = old_body.trim_end();
     let lines: Vec<&str> = trimmed.split('\n').collect();
@@ -207,7 +250,7 @@ fn update_body_preserving_prose(
         s
     };
     if let Some(n) = notes {
-        append_notes_section(&mut out, n);
+        append_notes_section(&mut out, n, is_zh);
     }
     Ok(out)
 }
@@ -425,13 +468,14 @@ pub(crate) fn run(args: &Args, config: &ResolvedConfig) -> Result<u8> {
     let vault = Vault::load(&config.vault_root, &config.vault_config)?;
     let rel_str = rel.to_string_lossy().replace('\\', "/");
 
+    let is_zh = is_chinese_lang(doc_language.as_deref());
     let (caps, applies, constraints, body) = if update {
         let (old_meta, old_body) = existing.as_ref().unwrap();
         let caps = merge_unique(&old_meta.requires_cap, &new_caps);
         let applies = merge_unique(&old_meta.applies, &new_applies);
         let constraints = merge_unique(&old_meta.constraints, new_constraints);
-        let block = render_bindings_block(&vault, &rel_str, &caps, &applies, &constraints)?;
-        let body = update_body_preserving_prose(&args.slug, summary, old_body, &block, notes.as_deref())?;
+        let block = render_bindings_block(&vault, &rel_str, &caps, &applies, &constraints, is_zh)?;
+        let body = update_body_preserving_prose(&args.slug, summary, old_body, &block, notes.as_deref(), is_zh)?;
         (caps, applies, constraints, body)
     } else {
         if force {
@@ -449,8 +493,8 @@ pub(crate) fn run(args: &Args, config: &ResolvedConfig) -> Result<u8> {
                 }
             }
         }
-        let block = render_bindings_block(&vault, &rel_str, &new_caps, &new_applies, new_constraints)?;
-        let body = build_hub_body(&args.slug, summary, &block, notes.as_deref());
+        let block = render_bindings_block(&vault, &rel_str, &new_caps, &new_applies, new_constraints, is_zh)?;
+        let body = build_hub_body(&args.slug, summary, &block, notes.as_deref(), is_zh);
         (new_caps, new_applies, new_constraints.to_vec(), body)
     };
 
