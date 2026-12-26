@@ -13,7 +13,8 @@ Treat any `engram` vault purely as an additional managed local directory (the us
    ```sh
    engram context --cwd <repo-path> --facets <ui,review,verify,cua,code,...> [--require <obs-id>] [--probe] [--strict-caps] [--format md|json]
    ```
-   - Inspect the **Context Receipt** first: `vault`, `matched_project`, `constraints`, `capabilities`, `conflicts`, `omitted_by_budget`, `missing_required`, and `warnings`.
+   - `engram context` strips HTML comment scaffold prompts (`<!-- ... -->`) and counts section content + metadata chars in `used_chars`. Conflict detection covers all matched candidate atoms even when trimmed by `--budget`, and `suppressed_records` lists exact suppressed IDs with reasons.
+- Inspect the **Context Receipt** first: `vault`, `matched_project`, `constraints`, `suppressed_records`, `capabilities`, `conflicts`, `omitted_by_budget` (including `summary`), `missing_required`, and `warnings`.
    - Every loaded section includes its `summary` and structured metadata (`kind`/`category`/`scope`/`facets`/`source`/`created`) plus `visual_ref` dimensions/usability warnings when attached.
    - If `--strict-caps` exits `4` (`UNRESOLVED_CAPABILITY` or `PROBE_FAILED`), **stop the dependent operation** (Fail-Closed). Pure-doc capabilities marked `requires_local: false` report `PORTABLE_ONLY` and do not fail `--strict-caps`.
    - If `--require` exits `3` (`MISSING_REQUIRED_RECORD`), **stop and report the missing record** instead of reviewing against stale context.
@@ -33,7 +34,7 @@ Treat any `engram` vault purely as an additional managed local directory (the us
    ```
    - Prints `engram-ref: <id>` and `path: <vault-rel-path>`. Share `engram-ref: <id>` on handoff so the next harness passes `--require <id>`.
    - Note: mark `--authority user-confirmed` ONLY when directly confirmed by the user; default to `agent-inferred` otherwise.
-   - Pre-write gate rejects secrets, hardcoded user home paths, and `captures/` references before writing any file.
+   - Pre-write gate rejects secrets, hardcoded user home paths, and `captures/` references before writing any file; emits a non-blocking stderr warning when `--visual-ref` is a tiny `<16x16 px` placeholder.
 
 3. **Scaffold curated notes (built-in templates, zero vault template drift)**:
    ```sh
@@ -48,7 +49,7 @@ Treat any `engram` vault purely as an additional managed local directory (the us
 5. **Validate vault hygiene** and environment health:
    ```sh
    engram check --strict
-   engram doctor [--probe]
+   engram doctor [--probe] [--strict-caps]
    ```
 
 ## 2. What Must Be Recorded (Mandatory Triggers)

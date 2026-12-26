@@ -25,6 +25,12 @@ pub struct MissingRequired {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct SuppressedRecord {
+    pub id: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct ContextReceipt {
     pub vault: String,
     pub host: String,
@@ -37,6 +43,7 @@ pub struct ContextReceipt {
     pub constraints: Vec<String>,
     pub loaded_ids: Vec<String>,
     pub suppressed_count: usize,
+    pub suppressed_records: Vec<SuppressedRecord>,
     pub capabilities: Vec<CapabilityStatus>,
     pub conflicts: Vec<String>,
     pub omitted_by_budget: Vec<PreviewItem>,
@@ -55,6 +62,7 @@ pub struct ContextSection {
     pub facets: Vec<String>,
     pub source: Option<String>,
     pub created: Option<String>,
+    pub updated: Option<String>,
     pub path: String,
     pub authority: Option<String>,
     pub visual_ref: Option<String>,
@@ -96,6 +104,101 @@ fn id_is_unique(vault: &Vault, id: &str) -> bool {
     vault.id_index.get(id).is_some_and(|v| v.len() == 1)
 }
 
+fn strip_html_comments(raw: &str) -> String {
+    let mut lines_out: Vec<String> = Vec::new();
+    let mut in_fence: Option<(char, usize)> = None;
+    let mut comment_buf: Option<Vec<String>> = None;
+
+    for line in raw.split('\n') {
+        if let Some(ref mut buf) = comment_buf {
+            buf.push(line.to_string());
+            if line.trim_end().ends_with("-->") {
+                comment_buf = None;
+            }
+            continue;
+        }
+        let trimmed = line.trim_start_matches(' ');
+        let indent = line.len() - trimmed.len();
+        if let Some((fc, flen)) = in_fence {
+            if indent <= 3 {
+                let run = trimmed.chars().take_while(|&c| c == fc).count();
+                if run >= flen && trimmed[run..].trim().is_empty() {
+                    in_fence = None;
+                }
+            }
+            lines_out.push(line.to_string());
+            continue;
+        }
+        if indent <= 3 {
+            if let Some(fc @ ('`' | '~')) = trimmed.chars().next() {
+                let run = trimmed.chars().take_while(|&c| c == fc).count();
+                if run >= 3 && !(fc == '`' && trimmed[run..].contains('`')) {
+                    in_fence = Some((fc, run));
+                    lines_out.push(line.to_string());
+                    continue;
+                }
+            }
+        }
+        // Only strip standalone HTML comment lines/blocks (never inline prose or code spans).
+        if trimmed.starts_with("<!--") {
+            if trimmed.trim_end().ends_with("-->") && trimmed.trim_end().len() >= 7 {
+                continue;
+            }
+            comment_buf = Some(vec![line.to_string()]);
+            continue;
+        }
+        lines_out.push(line.to_string());
+    }
+    // Fail-safe: restore unclosed comment block verbatim instead of dropping content.
+    if let Some(unclosed) = comment_buf {
+        lines_out.extend(unclosed);
+    }
+
+    // Collapse consecutive blank lines ONLY outside fenced code blocks.
+    let mut out = String::with_capacity(raw.len());
+    let mut fence: Option<(char, usize)> = None;
+    let mut blanks = 0usize;
+    for line in &lines_out {
+        let trimmed = line.trim_start_matches(' ');
+        let indent = line.len() - trimmed.len();
+        if let Some((fc, flen)) = fence {
+            if indent <= 3 {
+                let run = trimmed.chars().take_while(|&c| c == fc).count();
+                if run >= flen && trimmed[run..].trim().is_empty() {
+                    fence = None;
+                }
+            }
+            blanks = 0;
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
+        if indent <= 3 {
+            if let Some(fc @ ('`' | '~')) = trimmed.chars().next() {
+                let run = trimmed.chars().take_while(|&c| c == fc).count();
+                if run >= 3 && !(fc == '`' && trimmed[run..].contains('`')) {
+                    fence = Some((fc, run));
+                    blanks = 0;
+                    out.push_str(line);
+                    out.push('\n');
+                    continue;
+                }
+            }
+        }
+        if line.trim().is_empty() {
+            blanks += 1;
+            if blanks <= 1 {
+                out.push('\n');
+            }
+        } else {
+            blanks = 0;
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out.trim_matches(['\n', '\r']).to_string()
+}
+
 pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
     let vault = match Vault::load(&cfg.vault_root, &cfg.vault_config) {
         Ok(v) => v,
@@ -123,6 +226,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
 
     let mut used_chars = 0usize;
     let mut loaded_doc_indices: BTreeSet<usize> = BTreeSet::new();
+    let mut omitted_doc_indices: BTreeSet<usize> = BTreeSet::new();
     let mut loaded_ids: Vec<String> = Vec::new();
     let mut loaded_id_set: BTreeSet<String> = BTreeSet::new();
     let mut incorporated_by_loaded: BTreeSet<String> = BTreeSet::new();
@@ -152,22 +256,25 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         if loaded_doc_indices.contains(&idx) {
             return true;
         }
-        let body = doc.body().trim().to_string();
+        let body = strip_html_comments(&doc.body());
         let meta_cost = doc.meta.summary.as_deref().map_or(0, |s| s.chars().count())
             + doc.meta.category.as_deref().map_or(0, |s| s.chars().count())
             + doc.meta.scope.as_deref().map_or(0, |s| s.chars().count())
             + doc.meta.source.as_deref().map_or(0, |s| s.chars().count())
             + doc.meta.created.as_deref().map_or(0, |s| s.chars().count())
+            + doc.meta.updated.as_deref().map_or(0, |s| s.chars().count())
             + doc.meta.facets.iter().map(|s| s.chars().count() + 1).sum::<usize>();
         let cost = meta_cost + body.chars().count();
         if used_chars + cost > budget {
-            omitted_by_budget.push(PreviewItem {
-                id: doc.meta.id.clone(),
-                kind: doc.meta.kind.clone(),
-                path: doc.rel_path.clone(),
-                summary: doc.meta.summary.clone().unwrap_or_default(),
-                read_when: doc.meta.read_when.clone(),
-            });
+            if omitted_doc_indices.insert(idx) {
+                omitted_by_budget.push(PreviewItem {
+                    id: doc.meta.id.clone(),
+                    kind: doc.meta.kind.clone(),
+                    path: doc.rel_path.clone(),
+                    summary: doc.meta.summary.clone().unwrap_or_default(),
+                    read_when: doc.meta.read_when.clone(),
+                });
+            }
             return false;
         }
         used_chars += cost;
@@ -216,6 +323,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
             facets: doc.meta.facets.clone(),
             source: doc.meta.source.clone(),
             created: doc.meta.created.clone(),
+            updated: doc.meta.updated.clone(),
             path: doc.rel_path.clone(),
             authority: doc.meta.authority.clone(),
             visual_ref: vr_out,
@@ -352,7 +460,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
 
     // 6. Active non-suppressed atoms matching scope + facets.
     let mut candidate_atoms: Vec<usize> = Vec::new();
-    let mut suppressed_count = 0usize;
+    let mut suppressed_records: Vec<SuppressedRecord> = Vec::new();
     for (idx, doc) in vault.docs.iter().enumerate() {
         if doc.meta.kind.as_deref() != Some("atom") || doc.frontmatter_error.is_some() {
             continue;
@@ -380,14 +488,31 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         if !facet_match {
             continue;
         }
-        let is_sup = doc.meta.is_inactive()
-            || doc.meta.id.as_deref().is_some_and(|id| vault.is_suppressed(id));
-        if is_sup {
-            suppressed_count += 1;
+        let sup_reason = if let Some(id) = doc.meta.id.as_deref() {
+            if let Some(owners) = vault.incorporated_by.get(id) {
+                Some(format!("incorporated_by:{}", owners.join(",")))
+            } else if let Some(owners) = vault.superseded_by.get(id) {
+                Some(format!("superseded_by:{}", owners.join(",")))
+            } else if doc.meta.is_inactive() {
+                Some(format!("inactive:{}", doc.meta.status.as_deref().unwrap_or("inactive")))
+            } else {
+                None
+            }
+        } else if doc.meta.is_inactive() {
+            Some(format!("inactive:{}", doc.meta.status.as_deref().unwrap_or("inactive")))
+        } else {
+            None
+        };
+        if let Some(reason) = sup_reason {
+            suppressed_records.push(SuppressedRecord {
+                id: doc.meta.id.clone().unwrap_or_else(|| doc.rel_path.clone()),
+                reason,
+            });
             continue;
         }
         candidate_atoms.push(idx);
     }
+    let suppressed_count = suppressed_records.len();
 
     candidate_atoms.sort_by(|&a, &b| {
         let da = &vault.docs[a];
@@ -402,19 +527,20 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
             .then_with(|| da.meta.id.cmp(&db.meta.id))
     });
 
-    let mut loaded_atom_indices = Vec::new();
-    for idx in candidate_atoms {
-        if add_doc("atom", idx, &vault.docs[idx], true, &mut warnings) {
-            loaded_atom_indices.push(idx);
-        }
+    for &idx in &candidate_atoms {
+        add_doc("atom", idx, &vault.docs[idx], true, &mut warnings);
     }
 
-    // Conflict detection among loaded active atoms (never drops either record).
+    // Conflict detection over ALL matched candidate atoms (bounded to avoid O(n^2) blowup).
+    const MAX_CONFLICTS: usize = 25;
     let mut conflicts = Vec::new();
-    for i in 0..loaded_atom_indices.len() {
-        for j in (i + 1)..loaded_atom_indices.len() {
-            let da = &vault.docs[loaded_atom_indices[i]];
-            let db = &vault.docs[loaded_atom_indices[j]];
+    let mut extra_conflicts = 0usize;
+    for i in 0..candidate_atoms.len() {
+        for j in (i + 1)..candidate_atoms.len() {
+            let idx_a = candidate_atoms[i];
+            let idx_b = candidate_atoms[j];
+            let da = &vault.docs[idx_a];
+            let db = &vault.docs[idx_b];
             if da.meta.scope == db.meta.scope && da.meta.category == db.meta.category {
                 let overlap = (da.meta.facets.is_empty() && db.meta.facets.is_empty())
                     || da
@@ -423,27 +549,40 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
                         .iter()
                         .any(|fa| db.meta.facets.iter().any(|fb| fa.eq_ignore_ascii_case(fb)));
                 if overlap {
-                    let ida = da.meta.id.as_deref().unwrap_or(&da.rel_path);
-                    let idb = db.meta.id.as_deref().unwrap_or(&db.rel_path);
-                    conflicts.push(format!(
-                        "potential conflict ({} / {}): {} [{}] vs {} [{}]",
-                        da.meta.scope.as_deref().unwrap_or(""),
-                        da.meta.category.as_deref().unwrap_or(""),
-                        ida,
-                        da.meta.authority.as_deref().unwrap_or(""),
-                        idb,
-                        db.meta.authority.as_deref().unwrap_or("")
-                    ));
+                    if conflicts.len() < MAX_CONFLICTS {
+                        let ida = da.meta.id.as_deref().unwrap_or(&da.rel_path);
+                        let idb = db.meta.id.as_deref().unwrap_or(&db.rel_path);
+                        let tag_a = if omitted_doc_indices.contains(&idx_a) { " (omitted by budget)" } else { "" };
+                        let tag_b = if omitted_doc_indices.contains(&idx_b) { " (omitted by budget)" } else { "" };
+                        conflicts.push(format!(
+                            "potential conflict ({} / {}): {} [{}]{tag_a} vs {} [{}]{tag_b}",
+                            da.meta.scope.as_deref().unwrap_or(""),
+                            da.meta.category.as_deref().unwrap_or(""),
+                            ida,
+                            da.meta.authority.as_deref().unwrap_or(""),
+                            idb,
+                            db.meta.authority.as_deref().unwrap_or("")
+                        ));
+                    } else {
+                        extra_conflicts += 1;
+                    }
                 }
             }
         }
     }
+    if extra_conflicts > 0 {
+        conflicts.push(format!("... and {extra_conflicts} additional potential conflict(s) (truncated at {MAX_CONFLICTS})"));
+    }
 
     // 7. Preview-only list for other facet-matched taste/capability/craft docs.
+    // Skip docs already loaded OR already listed in omitted_by_budget.
     let mut previews = Vec::new();
     if !active_facets.is_empty() {
         for (idx, doc) in vault.docs.iter().enumerate() {
-            if loaded_doc_indices.contains(&idx) || !doc_is_active(doc, &vault) {
+            if loaded_doc_indices.contains(&idx)
+                || omitted_doc_indices.contains(&idx)
+                || !doc_is_active(doc, &vault)
+            {
                 continue;
             }
             if !matches!(
@@ -528,6 +667,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         constraints,
         loaded_ids,
         suppressed_count,
+        suppressed_records,
         capabilities,
         conflicts,
         omitted_by_budget,
@@ -596,6 +736,16 @@ fn format_markdown(out: &ContextOutput) -> String {
         }
     ));
     s.push_str(&format!("- suppressed_count: {}\n", r.suppressed_count));
+    for sr in &r.suppressed_records {
+        s.push_str(&format!("- suppressed: `{}` ({})\n", sr.id, sr.reason));
+    }
+    s.push_str(&format!(
+        "- diagnostics: conflicts={}, omitted_by_budget={}, missing_required={}, warnings={}\n",
+        r.conflicts.len(),
+        r.omitted_by_budget.len(),
+        r.missing_required.len(),
+        r.warnings.len()
+    ));
 
     if !r.capabilities.is_empty() {
         s.push_str("- capabilities:\n");
@@ -619,11 +769,20 @@ fn format_markdown(out: &ContextOutput) -> String {
         s.push_str(&format!("- CONFLICT: {c}\n"));
     }
     for o in &r.omitted_by_budget {
-        s.push_str(&format!(
-            "- omitted_by_budget: `{}` ({})\n",
-            o.id.as_deref().unwrap_or(&o.path),
-            o.path
-        ));
+        if o.summary.is_empty() {
+            s.push_str(&format!(
+                "- omitted_by_budget: `{}` (`{}`)\n",
+                o.id.as_deref().unwrap_or(&o.path),
+                o.path
+            ));
+        } else {
+            s.push_str(&format!(
+                "- omitted_by_budget: `{}` — {} (`{}`)\n",
+                o.id.as_deref().unwrap_or(&o.path),
+                o.summary,
+                o.path
+            ));
+        }
     }
     for w in &r.warnings {
         s.push_str(&format!("- WARN: {w}\n"));
@@ -685,6 +844,9 @@ fn format_markdown(out: &ContextOutput) -> String {
         }
         if let Some(ref cr) = sec.created {
             meta_bits.push(format!("created={cr}"));
+        }
+        if let Some(ref up) = sec.updated {
+            meta_bits.push(format!("updated={up}"));
         }
         if !meta_bits.is_empty() {
             s.push_str(&format!("_meta: {}_\n", meta_bits.join(" | ")));

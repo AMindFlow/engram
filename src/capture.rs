@@ -217,7 +217,15 @@ pub(crate) fn run(args:&Args,config:&ResolvedConfig) -> Result<u8> {
     if summary.chars().count()>160 {return Err("summary must have 1 to 160 characters".into());}
     if let Some(value) = slug {validate_slug(value)?;}
     if let Some(target) = args.get("--visual-ref") {
-        visual_ref(&config.vault_root, target, &config.vault_config.roles.captures)?;
+        let abs = visual_ref(&config.vault_root, target, &config.vault_config.roles.captures)?;
+        let info = crate::vault::inspect_visual_asset(&abs);
+        if info.is_tiny_placeholder() {
+            if let (Some(w), Some(h)) = (info.width, info.height) {
+                eprintln!(
+                    "engram: warning: visual_ref '{target}' is a tiny placeholder ({w}x{h} px); not sufficient for visual review"
+                );
+            }
+        }
     }
     let now = SystemTime::now();
     let day = date(now)?;

@@ -234,6 +234,7 @@ struct DoctorReport {
 
 pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
     let do_probe = args.flag("--probe");
+    let strict_caps = args.flag("--strict-caps");
     let format = args.get("--format").unwrap_or("text");
     let check = match check_vault(cfg) {
         Ok(r) => r,
@@ -355,5 +356,17 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         }
     }
 
-    Ok(if report.check_errors == 0 { 0 } else { 1 })
+    if report.check_errors > 0 {
+        Ok(1)
+    } else if strict_caps
+        && (!report.unbound_local_capabilities.is_empty()
+            || report
+                .capabilities
+                .iter()
+                .any(|c| c.status == "PROBE_FAILED"))
+    {
+        Ok(4)
+    } else {
+        Ok(0)
+    }
 }

@@ -8,7 +8,7 @@ const COMMANDS: &[(&str, &str)] = &[
     ("init", "--target --obsidian! --allow-nonempty!"),
     ("bind", "--cwd --type --cap* --apply* --constraint* --summary --force!"),
     ("new", "--summary --facets --read-when* --requires-local! --force!"),
-    ("doctor", "--probe! --format"),
+    ("doctor", "--probe! --strict-caps! --format"),
 ];
 
 #[derive(Default)]
@@ -46,16 +46,21 @@ impl Args {
                     "--format" if self.command == "context" => " <md|json>",
                     "--format" => " <text|json>",
                     "--type" => " <repo|infra>",
-                    "--budget" => " <chars>",
+                    "--budget" => " <section+meta chars>",
                     "--category" => " <feedback|taste|pitfall|env|decision>",
                     "--authority" => " <user-confirmed|agent-inferred>",
                     "--scope" => " <global|repo:id|cap:id>",
                     "--facets" | "--supersedes" => " <csv>",
                     "--cap" | "--apply" | "--require" | "--read-when" => " <value[,value]>",
+                    "--constraint" => " <text>",
                     _ if option.ends_with('!') => "",
                     _ => " <value>",
                 };
-                let repeat = if option.ends_with('*') { " (repeatable or CSV)" } else { "" };
+                let repeat = match name {
+                    "--constraint" => " (repeatable)",
+                    _ if option.ends_with('*') => " (repeatable or CSV)",
+                    _ => "",
+                };
                 println!("  {name}{value}{repeat}");
             }
             if self.command != "init" { println!("  --vault <PATH_OR_NAME>  --config <PATH>"); }
@@ -100,7 +105,7 @@ impl Args {
             } else if args.command == "new" && (end_of_opts || !token.starts_with('-')) && args.new_kind.is_empty() {
                 args.new_kind = token;
                 continue;
-            } else if args.command == "new" && (end_of_opts || !token.starts_with('-')) && args.slug.is_empty() {
+            } else if args.command == "new" && (end_of_opts || !token.starts_with('-') || token == "-") && args.slug.is_empty() {
                 args.slug = token;
                 continue;
             }
@@ -196,6 +201,18 @@ impl Args {
                 return Err(format!("invalid kind '{}' (expected: core, taste, capability, craft, draft, brief)", args.new_kind));
             }
             crate::capture::validate_slug(&args.slug)?;
+            let prefix = match args.new_kind.as_str() {
+                "taste" => Some("taste-"),
+                "capability" => Some("cap-"),
+                "craft" => Some("craft-"),
+                _ => None,
+            };
+            if let Some(p) = prefix {
+                if let Some(bare) = args.slug.strip_prefix(p) {
+                    crate::capture::validate_slug(bare)
+                        .map_err(|_| format!("slug '{}' is empty or invalid after stripping '{p}'", args.slug))?;
+                }
+            }
             if let Some(summary) = args.get("--summary") {
                 if summary.contains(['\n', '\r']) || summary.chars().count() > 160 {
                     return Err("--summary must be a single line of 1 to 160 characters".into());

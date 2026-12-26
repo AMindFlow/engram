@@ -528,13 +528,19 @@ fn opt_pass_1_context_summary_visual_info_new_and_portable_cap() {
     let sec_err = String::from_utf8_lossy(&sec.stderr);
     assert!(sec_err.contains("--body") && !sec_err.contains(&fake), "{sec_err}");
 
-    // Prefix-only slug must fail instead of writing `.md`.
+    // Prefix-only slug must fail with exit 2 instead of writing `.md`.
     let bad_new = f
         .cli()
         .args(["new", "capability", "cap-", "--vault", vault.to_str().unwrap()])
         .output()
         .unwrap();
-    assert_eq!(bad_new.status.code(), Some(1), "{bad_new:?}");
+    assert_eq!(bad_new.status.code(), Some(2), "{bad_new:?}");
+    let bad_dash = f
+        .cli()
+        .args(["new", "craft", "-", "--vault", vault.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(bad_dash.status.code(), Some(2), "{bad_dash:?}");
 
     // Archived capability must NOT be treated as PORTABLE_ONLY under --strict-caps.
     fs::write(
@@ -565,4 +571,197 @@ fn opt_pass_1_context_summary_visual_info_new_and_portable_cap() {
     assert_eq!(wi.format, "WebP");
     assert_eq!((wi.width, wi.height), (Some(1), Some(1)));
     assert!(wi.is_tiny_placeholder());
+}
+
+#[test]
+fn opt_pass_2_budget_conflicts_dedup_suppression_comments_and_doctor_strict() {
+    let f = TempFixture::new();
+    let vault = f.0.join("vault");
+    let repo = f.0.join("svc");
+    let cfg = f.0.join("cfg.toml");
+    fs::create_dir_all(&repo).unwrap();
+    assert!(f.cli().args(["init", "--target"]).arg(&vault).output().unwrap().status.success());
+
+    // Scaffold portable vs local capabilities, craft, and brief.
+    assert!(f.cli().args(["new", "capability", "portable", "--facets", "api", "--vault", vault.to_str().unwrap()]).output().unwrap().status.success());
+    assert!(f.cli().args(["new", "capability", "localbox", "--requires-local", "--facets", "api", "--vault", vault.to_str().unwrap()]).output().unwrap().status.success());
+    assert!(f.cli().args(["new", "brief", "weekly", "--vault", vault.to_str().unwrap()]).output().unwrap().status.success());
+    let portable_md = fs::read_to_string(vault.join("20-env/portable.md")).unwrap();
+    assert!(!portable_md.contains("Local Binding Contract"), "{portable_md}");
+    let local_md = fs::read_to_string(vault.join("20-env/localbox.md")).unwrap();
+    assert!(local_md.contains("Local Binding Contract"), "{local_md}");
+    let brief_entry = fs::read_dir(vault.join("50-workbench/briefs")).unwrap().next().unwrap().unwrap();
+    assert!(fs::read_to_string(brief_entry.path()).unwrap().contains("status: pending-review"));
+
+    assert!(f
+        .cli()
+        .args([
+            "bind",
+            "svc",
+            "--vault",
+            vault.to_str().unwrap(),
+            "--cwd",
+            repo.to_str().unwrap(),
+            "--cap",
+            "cap-portable,cap-localbox",
+            "--constraint",
+            "Zero GPL deps",
+        ])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    fs::write(&cfg, format!("default_vault = {:?}\n", vault.to_str().unwrap())).unwrap();
+
+    // Doctor --strict-caps exits 4 when unbound local cap exists.
+    let doc_strict = f.cli().args(["doctor", "--config", cfg.to_str().unwrap(), "--strict-caps"]).output().unwrap();
+    assert_eq!(doc_strict.status.code(), Some(4), "{doc_strict:?}");
+
+    // Capture 1x1 PNG warning at write time + two conflicting atoms.
+    let mut png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec();
+    png.extend_from_slice(&1u32.to_be_bytes());
+    png.extend_from_slice(&1u32.to_be_bytes());
+    png.extend_from_slice(&[8, 2, 0, 0, 0, 0, 0, 0, 0]);
+    fs::write(vault.join("99-assets/dot.png"), png).unwrap();
+
+    let c1 = f
+        .cli()
+        .args([
+            "capture",
+            "--vault",
+            vault.to_str().unwrap(),
+            "--category=decision",
+            "--authority=user-confirmed",
+            "--scope=repo:proj-svc",
+            "--facets=api",
+            "--visual-ref=99-assets/dot.png",
+            "--summary",
+            "Reject unknown JSON fields with 400",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(c1.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&c1.stderr).contains("tiny placeholder (1x1 px)"), "{c1:?}");
+
+    let c2 = f
+        .cli()
+        .args([
+            "capture",
+            "--vault",
+            vault.to_str().unwrap(),
+            "--category=decision",
+            "--authority=agent-inferred",
+            "--scope=repo:proj-svc",
+            "--facets=api",
+            "--summary",
+            "Ignore unknown JSON fields for forward compatibility",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(c2.status.code(), Some(0));
+    let id1 = String::from_utf8_lossy(&c1.stdout).lines().find_map(|l| l.strip_prefix("engram-ref: ")).unwrap().trim().to_string();
+
+    // Tight budget: conflicts MUST still surface, omitted_by_budget and previews MUST NOT overlap, comments stripped.
+    let tight = f
+        .cli()
+        .args([
+            "context",
+            "--config",
+            cfg.to_str().unwrap(),
+            "--cwd",
+            repo.to_str().unwrap(),
+            "--facets=api",
+            "--budget=80",
+            "--format=json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(tight.status.code(), Some(0));
+    let tv: Value = serde_json::from_slice(&tight.stdout).unwrap();
+    assert!(!tv["conflicts"].as_array().unwrap().is_empty(), "{tv}");
+    assert!(tv["conflicts"].to_string().contains("omitted by budget"), "{tv}");
+    let omitted_ids: Vec<&str> = tv["omitted_by_budget"].as_array().unwrap().iter().filter_map(|x| x["id"].as_str()).collect();
+    let preview_ids: Vec<&str> = tv["previews"].as_array().unwrap().iter().filter_map(|x| x["id"].as_str()).collect();
+    for oid in &omitted_ids {
+        assert!(!preview_ids.contains(oid), "duplicate {oid} in omitted & previews");
+    }
+
+    // MD receipt shows omitted summaries and diagnostics line.
+    let tight_md = f
+        .cli()
+        .args([
+            "context",
+            "--config",
+            cfg.to_str().unwrap(),
+            "--cwd",
+            repo.to_str().unwrap(),
+            "--facets=api",
+            "--budget=80",
+            "--format=md",
+        ])
+        .output()
+        .unwrap();
+    let md = String::from_utf8_lossy(&tight_md.stdout);
+    assert!(md.contains("- diagnostics: conflicts="), "{md}");
+    assert!(md.contains("Reject unknown JSON fields with 400"), "{md}");
+
+    // HTML comments stripped from scaffolded sections.
+    let full = f
+        .cli()
+        .args([
+            "context",
+            "--config",
+            cfg.to_str().unwrap(),
+            "--cwd",
+            repo.to_str().unwrap(),
+            "--facets=api",
+            "--format=json",
+        ])
+        .output()
+        .unwrap();
+    assert!(!String::from_utf8_lossy(&full.stdout).contains("<!--"), "comment leaked into context");
+
+    // Suppressed record auditability.
+    fs::write(
+        vault.join("20-env/portable.md"),
+        format!(
+            "---\nid: cap-portable\nkind: capability\nsummary: Portable\nread_when: [api]\nfacets: [api]\nrequires_local: false\nincorporates: [{id1}]\nupdated: 2026-12-26\n---\n"
+        ),
+    )
+    .unwrap();
+    let sup = f
+        .cli()
+        .args([
+            "context",
+            "--config",
+            cfg.to_str().unwrap(),
+            "--cwd",
+            repo.to_str().unwrap(),
+            "--facets=api",
+            "--require",
+            &id1,
+            "--format=json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(sup.status.code(), Some(0));
+    let sv: Value = serde_json::from_slice(&sup.stdout).unwrap();
+    assert_eq!(sv["suppressed_records"][0]["id"], id1);
+    assert_eq!(sv["suppressed_records"][0]["reason"], "incorporated_by:cap-portable");
+
+    // Inline `<!--` prose and 4-backtick code fences MUST NOT be erased!
+    fs::write(
+        vault.join("10-me/CORE.md"),
+        "---\nid: core\nkind: core\nsummary: Core\ncreated: 2026-12-01\nupdated: 2026-12-26\n---\nUse `<!--` to start comments.\nKeep this line!\n````md\n```\n<!-- literal -->\n```\n````\n<!-- standalone scaffold hint -->\nTail line.\n",
+    )
+    .unwrap();
+    let keep = f
+        .cli()
+        .args(["context", "--config", cfg.to_str().unwrap(), "--cwd", repo.to_str().unwrap(), "--format=md"])
+        .output()
+        .unwrap();
+    let kmd = String::from_utf8_lossy(&keep.stdout);
+    assert!(kmd.contains("Keep this line!") && kmd.contains("<!-- literal -->") && kmd.contains("Tail line."), "{kmd}");
+    assert!(!kmd.contains("standalone scaffold hint"), "{kmd}");
+    assert!(kmd.contains("created=2026-12-01") && kmd.contains("updated=2026-12-26"), "{kmd}");
 }

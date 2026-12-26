@@ -46,7 +46,8 @@ This directory is a local personal knowledge vault managed by `engram`. Users ma
 - Load context: `engram context --cwd <repo-path> --facets <ui,review,verify,cua,code,...> [--require <obs-id>] [--probe] [--strict-caps]`
 - Capture observation: `engram capture --category <feedback|taste|pitfall|env|decision> --authority <user-confirmed|agent-inferred> --scope <global|repo:<id>|cap:<id>> --summary "<one-liner>" --facets <csv>`
 - Scaffold curated note (built-in templates, zero drift): `engram new <core|taste|capability|craft|draft|brief> <slug>`
-- Validate vault: `engram check --strict`
+- Bind repo passively (never edits target repo): `engram bind <slug> --cwd <repo-path> [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"]`
+- Validate vault & local capabilities: `engram check --strict` and `engram doctor [--probe] [--strict-caps]`
 
 ## What Must Be Recorded
 
@@ -71,7 +72,7 @@ Record concise notes immediately (via `engram capture`) whenever any of these oc
 
 ## Format Conventions
 
-- Lowercase ASCII names with hyphens; standard relative Markdown links (`[label](../path/file.md)`).
+- Lowercase ASCII names with hyphens (exception: `10-me/CORE.md` L0 anchor); standard relative Markdown links (`[label](../path/file.md)`).
 - Machine-bound notes carry a stable frontmatter `id:` so moving files never breaks bindings.
 "#;
 
