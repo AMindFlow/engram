@@ -19,7 +19,7 @@ read_when:
 ## 项目目标与价值
 
 - 让多套 AI Coding Harness（Codex、AGY、pi agent、dsh 等）共享同一套人类可读、可被 Obsidian 浏览编辑的本地知识库目录（用户可保持纯本地，也可自行使用 Google Drive/iCloud/Syncthing 等同步工具跨设备同步）。
-- 做到“代码的归代码（`managit`），经验的归经验（`engram`）”：代码仓永不反向依赖 `engram`，`engram` 通过规范化 Git remote 或便携路径被动绑定代码仓。
+- 做到“代码的归代码，经验的归经验”：`engram` 与任何代码仓治理工具互不感知、互不影响，代码仓永不反向依赖 `engram`，`engram` 通过规范化 Git remote 或便携路径被动绑定代码仓。
 - 用可安装的单一静态 Rust 二进制提供确定性的上下文装配回执、本机非同步能力解析（Fail-Closed）、写入前隐私/密钥门禁与防漂移体检。
 
 ## 范围边界

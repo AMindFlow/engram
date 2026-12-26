@@ -1,6 +1,6 @@
 [package]
 name = "engram"
-version = "0.0.9"
+version = "0.0.10"
 edition = "2021"
 rust-version = "1.75"
 description = "Zero-runtime cross-harness personal memory CLI and agent skill over an Obsidian-compatible Markdown vault."

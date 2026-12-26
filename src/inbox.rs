@@ -196,11 +196,9 @@ fn find_existing_targets(
         .collect();
     let wanted_kinds: &[&str] = match category {
         "taste" => &["taste"],
-        "pitfall" => &["craft"],
-        "feedback" => &["core", "taste"],
-        "decision" => &["craft", "core"],
+        "pitfall" | "decision" => &["craft"],
         "env" => &["capability"],
-        _ => &["taste", "craft", "core"],
+        _ => &["taste", "craft"],
     };
     for doc in &vault.docs {
         if !doc.active() || doc.meta.id.as_deref().is_some_and(|id| vault.is_suppressed(id)) {
@@ -209,12 +207,11 @@ fn find_existing_targets(
         if !wanted_kinds.contains(&doc.kind()) {
             continue;
         }
-        let overlap = doc.kind() == "core"
-            || doc
-                .meta
-                .facets
-                .iter()
-                .any(|f| atom_facets.contains(&f.to_ascii_lowercase()));
+        let overlap = doc
+            .meta
+            .facets
+            .iter()
+            .any(|f| atom_facets.contains(&f.to_ascii_lowercase()));
         if overlap {
             out.push(ExistingTarget {
                 id: doc.meta.id.clone().unwrap_or_else(|| doc.rel_path.clone()),
@@ -240,28 +237,36 @@ fn suggest_next(scope: &str, category: &str, existing: &[ExistingTarget]) -> Str
         );
     }
     if let Some(repo_id) = scope.strip_prefix("repo:") {
+        let bare = repo_id.strip_prefix("proj-").unwrap_or(repo_id);
         if let Some(target) = existing.first() {
+            let slug = std::path::Path::new(&target.path)
+                .parent()
+                .and_then(|p| p.file_name())
+                .and_then(|s| s.to_str())
+                .filter(|s| !s.is_empty())
+                .unwrap_or(bare);
             return format!(
-                "Distill into '{}' ({}) or a craft/taste note linked via applies:",
+                "Apply Stranger Test (repo-needed specs -> repo, then set status: archived); distill owner/project context into '{}' ({}) or a focused 'engram new note {slug}/<topic> --facets <csv>'",
                 target.id, target.path
             );
         }
-        let bare = repo_id.strip_prefix("proj-").unwrap_or(repo_id);
         return format!("engram bind {bare} --cwd <repo-path> --notes \"...\"");
     }
+    let dest_hint = match category {
+        "taste" => "10-me/<topic>",
+        "env" => "20-env/<name> (engram new capability <name>)",
+        "pitfall" | "decision" => "30-craft/<topic>",
+        _ => "10-me/<topic> or 30-craft/<topic>",
+    };
     if let Some(target) = existing.first() {
         return format!(
-            "Merge into existing '{}' ({}) and add obs IDs to incorporates:",
+            "Triage each atom: repo-only spec -> move to repo & set status: archived; cross-project -> revise superseded curated doc in place, merge into focused topic doc (e.g. '{}' at {}), split a new {dest_hint} note, or keep observing (never dump heterogeneous atoms into CORE.md)",
             target.id, target.path
         );
     }
-    match category {
-        "taste" => "engram new taste <topic> --facets <csv> --summary \"...\" --body-file <notes.md> --incorporates <obs-ids>".into(),
-        "pitfall" | "decision" => "engram new craft <topic> --facets <csv> --summary \"...\" --body-file <notes.md> --incorporates <obs-ids>".into(),
-        "feedback" => "engram new core core --summary \"...\" --body-file <notes.md> --incorporates <obs-ids>".into(),
-        "env" => "engram new capability <name> --summary \"...\" --body-file <notes.md> --incorporates <obs-ids>".into(),
-        _ => "engram new craft <topic> --summary \"...\" --body-file <notes.md> --incorporates <obs-ids>".into(),
-    }
+    format!(
+        "Triage each atom: repo-only spec -> move to repo & set status: archived; cross-project -> create a focused topic note ({dest_hint}) with --incorporates <obs-ids>, or keep observing (never dump heterogeneous atoms into CORE.md)"
+    )
 }
 
 pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {

@@ -14,6 +14,7 @@ pub struct PreviewItem {
     pub kind: Option<String>,
     pub path: String,
     pub summary: String,
+    pub facets: Vec<String>,
     pub read_when: Vec<String>,
 }
 
@@ -51,6 +52,7 @@ pub struct ContextReceipt {
     pub omitted_by_budget: Vec<PreviewItem>,
     pub missing_required: Vec<MissingRequired>,
     pub warnings: Vec<String>,
+    pub inbox_pending: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -88,174 +90,6 @@ fn facets_overlap(doc_facets: &[String], active_facets: &[String]) -> bool {
     doc_facets
         .iter()
         .any(|df| active_facets.iter().any(|af| af.eq_ignore_ascii_case(df)))
-}
-
-fn is_cjk_char(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}'
-    )
-}
-
-fn subject_tokens(summary: &str) -> BTreeSet<String> {
-    const STOP: &[&str] = &[
-        "with", "from", "that", "this", "when", "must", "never", "avoid", "prefer", "always",
-        "keep", "make", "into", "over", "only", "than", "then", "also", "using", "used",
-        "should", "instead", "before", "after", "check", "checks", "code", "file", "files",
-        "note", "rule", "rules", "text", "data", "user", "allow", "enable", "disable", "reject",
-        "discard", "remove", "retain", "skip", "omit", "forbid", "drop", "without", "include",
-    ];
-    let mut out = BTreeSet::new();
-    let mut ascii_cur = String::new();
-    let mut cjk_cur = Vec::<char>::new();
-
-    let flush_ascii = |tok: &mut String, out: &mut BTreeSet<String>| {
-        if tok.is_empty() {
-            return;
-        }
-        let lower = tok.to_ascii_lowercase();
-        let is_short_ident = tok.len() >= 2
-            && (tok.bytes().any(|b| b.is_ascii_uppercase())
-                || tok.bytes().any(|b| b.is_ascii_digit()));
-        if (lower.len() >= 4 || is_short_ident) && !STOP.contains(&lower.as_str()) {
-            out.insert(lower);
-        }
-        tok.clear();
-    };
-    let flush_cjk = |chars: &mut Vec<char>, out: &mut BTreeSet<String>| {
-        if chars.is_empty() {
-            return;
-        }
-        let full: String = chars.iter().collect();
-        let cleaned = full
-            .replace("不允许", "")
-            .replace("不使用", "")
-            .replace("允许", "")
-            .replace("禁止", "")
-            .replace("禁用", "")
-            .replace("不要", "")
-            .replace("避免", "")
-            .replace("拒绝", "")
-            .replace("启用", "")
-            .replace("必须", "")
-            .replace("使用", "")
-            .replace("保留", "")
-            .replace("开启", "")
-            .replace("关闭", "");
-        let rem: Vec<char> = cleaned.chars().collect();
-        if rem.len() == 1 {
-            out.insert(rem[0].to_string());
-        } else {
-            for w in rem.windows(2) {
-                out.insert(w.iter().collect());
-            }
-        }
-        chars.clear();
-    };
-
-    for ch in summary.chars() {
-        if ch.is_ascii_alphanumeric() {
-            flush_cjk(&mut cjk_cur, &mut out);
-            ascii_cur.push(ch);
-        } else if is_cjk_char(ch) {
-            flush_ascii(&mut ascii_cur, &mut out);
-            cjk_cur.push(ch);
-        } else {
-            flush_ascii(&mut ascii_cur, &mut out);
-            flush_cjk(&mut cjk_cur, &mut out);
-        }
-    }
-    flush_ascii(&mut ascii_cur, &mut out);
-    flush_cjk(&mut cjk_cur, &mut out);
-    out
-}
-
-fn polarity_flags(summary: &str) -> (bool, bool) {
-    const NEG: &[&str] = &[
-        "never", "avoid", "no", "not", "drop", "ban", "banning", "reject", "disable", "without",
-        "forbid", "discard", "remove", "skip", "omit",
-    ];
-    const POS: &[&str] = &[
-        "allow", "use", "enable", "prefer", "require", "keep", "always", "include", "retain",
-        "add",
-    ];
-    const CJK_NEG: &[&str] = &["禁止", "禁用", "不要", "避免", "拒绝", "不允许", "不使用", "关闭"];
-    const CJK_POS: &[&str] = &["允许", "启用", "必须", "使用", "保留", "开启", "默认"];
-
-    let mut has_neg = CJK_NEG.iter().any(|p| summary.contains(p));
-    let mut has_pos = CJK_POS.iter().any(|p| summary.contains(p));
-    let mut cur = String::new();
-    let mut flush = |tok: &str| {
-        if NEG.contains(&tok) {
-            has_neg = true;
-        }
-        if POS.contains(&tok) {
-            has_pos = true;
-        }
-    };
-    for ch in summary.chars() {
-        if ch.is_ascii_alphanumeric() {
-            cur.push(ch.to_ascii_lowercase());
-        } else if !cur.is_empty() {
-            flush(&cur);
-            cur.clear();
-        }
-    }
-    if !cur.is_empty() {
-        flush(&cur);
-    }
-    (has_neg, has_pos)
-}
-
-fn scope_own_tokens(scope: &str) -> BTreeSet<String> {
-    let raw = scope
-        .strip_prefix("cap:")
-        .map(|s| s.strip_prefix("cap-").unwrap_or(s))
-        .or_else(|| {
-            scope
-                .strip_prefix("repo:")
-                .map(|s| s.strip_prefix("proj-").unwrap_or(s))
-        });
-    raw.map(subject_tokens).unwrap_or_default()
-}
-
-fn is_likely_conflict(da: &VaultDoc, db: &VaultDoc) -> bool {
-    // Always flag explicit authority tension (user-confirmed vs agent-inferred).
-    if da.meta.authority != db.meta.authority {
-        return true;
-    }
-    let sa = da.meta.summary.as_deref().unwrap_or("");
-    let sb = db.meta.summary.as_deref().unwrap_or("");
-    let ta_full = subject_tokens(sa);
-    let tb_full = subject_tokens(sb);
-    let scope_str = da.meta.scope.as_deref().unwrap_or("");
-    let (neg_a, pos_a) = polarity_flags(sa);
-    let (neg_b, pos_b) = polarity_flags(sb);
-    let opposing = (neg_a && pos_b) || (pos_a && neg_b);
-    // Retain full subject overlap (incl. scope words like "docker") for explicit opposing rules.
-    if opposing && ta_full.intersection(&tb_full).next().is_some() {
-        return true;
-    }
-    let mut ta = ta_full;
-    let mut tb = tb_full;
-    let scope_toks = scope_own_tokens(scope_str);
-    if !scope_toks.is_empty() {
-        ta.retain(|t| !scope_toks.contains(t));
-        tb.retain(|t| !scope_toks.contains(t));
-    }
-    let shared = ta.intersection(&tb).count();
-    let union = ta.union(&tb).count();
-    let jaccard = if union > 0 {
-        shared as f64 / union as f64
-    } else {
-        0.0
-    };
-
-    if scope_str == "global" {
-        shared >= 3 || (shared >= 2 && jaccard >= 0.25)
-    } else {
-        shared >= 2
-    }
 }
 
 fn doc_is_active(doc: &VaultDoc, vault: &Vault) -> bool {
@@ -467,6 +301,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
                         kind: doc.meta.kind.clone(),
                         path: doc.rel_path.clone(),
                         summary: doc.meta.summary.clone().unwrap_or_default(),
+                        facets: doc.meta.facets.clone(),
                         read_when: doc.meta.read_when.clone(),
                     });
                 }
@@ -932,56 +767,47 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         sections,
     } = acc;
 
-    // Conflict detection over ALL matched candidate atoms (bounded to avoid O(n^2) blowup).
-    const MAX_CONFLICTS: usize = 25;
-    let mut conflicts = Vec::new();
-    let mut extra_conflicts = 0usize;
-    for i in 0..candidate_atoms.len() {
-        for j in (i + 1)..candidate_atoms.len() {
-            let idx_a = candidate_atoms[i];
-            let idx_b = candidate_atoms[j];
-            let da = &vault.docs[idx_a];
-            let db = &vault.docs[idx_b];
-            if da.meta.scope == db.meta.scope && da.meta.category == db.meta.category {
-                let overlap = (da.meta.facets.is_empty() && db.meta.facets.is_empty())
-                    || da
-                        .meta
-                        .facets
-                        .iter()
-                        .any(|fa| db.meta.facets.iter().any(|fb| fa.eq_ignore_ascii_case(fb)));
-                if overlap && is_likely_conflict(da, db) {
-                    if conflicts.len() < MAX_CONFLICTS {
-                        let ida = da.meta.id.as_deref().unwrap_or(&da.rel_path);
-                        let idb = db.meta.id.as_deref().unwrap_or(&db.rel_path);
-                        let tag_a = if omitted_doc_indices.contains(&idx_a) { " (omitted by budget)" } else { "" };
-                        let tag_b = if omitted_doc_indices.contains(&idx_b) { " (omitted by budget)" } else { "" };
-                        conflicts.push(format!(
-                            "potential conflict ({} / {}): {} [{}]{tag_a} vs {} [{}]{tag_b}",
-                            da.meta.scope.as_deref().unwrap_or(""),
-                            da.meta.category.as_deref().unwrap_or(""),
-                            ida,
-                            da.meta.authority.as_deref().unwrap_or(""),
-                            idb,
-                            db.meta.authority.as_deref().unwrap_or("")
-                        ));
-                    } else {
-                        extra_conflicts += 1;
-                    }
-                }
-            }
-        }
-    }
-    if extra_conflicts > 0 {
-        conflicts.push(format!("... and {extra_conflicts} additional potential conflict(s) (truncated at {MAX_CONFLICTS})"));
-    }
+    // Pseudo-semantic conflict heuristics removed: keep JSON field `conflicts` for schema
+    // compatibility and let models adjudicate contradictions from loaded authority/recency evidence.
+    let conflicts: Vec<String> = Vec::new();
+    let inbox_pending = crate::inbox::count_pending_atoms(&vault);
 
-    // 7. Preview-only list for other facet-matched taste/capability/craft docs.
+    // 7. Preview-only list for unloaded project sub-notes and facet-matched taste/capability/craft docs.
     // Skip docs already loaded OR already listed in omitted_by_budget.
     let mut previews = Vec::new();
+    let mut previewed_indices = BTreeSet::new();
+    const MAX_PROJECT_NOTE_PREVIEWS: usize = 20;
+    if let Some(parent) = matched_parent {
+        let mut proj_notes: Vec<(usize, &VaultDoc)> = vault
+            .docs
+            .iter()
+            .enumerate()
+            .filter(|(idx, doc)| {
+                !loaded_doc_indices.contains(idx)
+                    && !omitted_doc_indices.contains(idx)
+                    && doc_is_active(doc, &vault)
+                    && doc.kind() == "note"
+                    && Path::new(&doc.rel_path).parent() == Some(parent)
+            })
+            .collect();
+        proj_notes.sort_by(|(_, a), (_, b)| a.rel_path.cmp(&b.rel_path));
+        for (idx, doc) in proj_notes.into_iter().take(MAX_PROJECT_NOTE_PREVIEWS) {
+            previewed_indices.insert(idx);
+            previews.push(PreviewItem {
+                id: doc.meta.id.clone(),
+                kind: doc.meta.kind.clone(),
+                path: doc.rel_path.clone(),
+                summary: doc.meta.summary.clone().unwrap_or_default(),
+                facets: doc.meta.facets.clone(),
+                read_when: doc.meta.read_when.clone(),
+            });
+        }
+    }
     if !active_facets.is_empty() {
         for (idx, doc) in vault.docs.iter().enumerate() {
             if loaded_doc_indices.contains(&idx)
                 || omitted_doc_indices.contains(&idx)
+                || previewed_indices.contains(&idx)
                 || !doc_is_active(doc, &vault)
             {
                 continue;
@@ -998,6 +824,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
                     kind: doc.meta.kind.clone(),
                     path: doc.rel_path.clone(),
                     summary: doc.meta.summary.clone().unwrap_or_default(),
+                    facets: doc.meta.facets.clone(),
                     read_when: doc.meta.read_when.clone(),
                 });
             }
@@ -1085,6 +912,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         omitted_by_budget,
         missing_required,
         warnings,
+        inbox_pending,
     };
 
     let output = ContextOutput {
@@ -1161,13 +989,14 @@ fn format_markdown(out: &ContextOutput) -> String {
     for sr in &r.suppressed_records {
         s.push_str(&format!("- suppressed: `{}` ({})\n", sr.id, sr.reason));
     }
-    s.push_str("- authority_order: user-confirmed > agent-inferred (conflicts surfaced; resolve explicitly)\n");
+    s.push_str("- authority_order: user-confirmed > agent-inferred (adjudicate conflicts and recency directly from loaded evidence)\n");
     s.push_str(&format!(
-        "- diagnostics: conflicts={}, omitted_by_budget={}, missing_required={}, warnings={}\n",
+        "- diagnostics: conflicts={}, omitted_by_budget={}, missing_required={}, warnings={}, inbox_pending={}\n",
         r.conflicts.len(),
         r.omitted_by_budget.len(),
         r.missing_required.len(),
-        r.warnings.len()
+        r.warnings.len(),
+        r.inbox_pending
     ));
 
     if !r.capabilities.is_empty() {
@@ -1294,12 +1123,17 @@ fn format_markdown(out: &ContextOutput) -> String {
         s.push_str("\n## Candidate Previews (Not Loaded)\n\n");
         for p in &out.previews {
             let id = p.id.as_deref().unwrap_or("-");
-            s.push_str(&format!(
-                "- `{id}` (`{}`): {} — `{}`\n",
-                p.kind.as_deref().unwrap_or("doc"),
-                p.summary,
-                p.path
-            ));
+            let kind = p.kind.as_deref().unwrap_or("doc");
+            if p.facets.is_empty() {
+                s.push_str(&format!("- `{id}` (`{kind}`): {} — `{}`\n", p.summary, p.path));
+            } else {
+                s.push_str(&format!(
+                    "- `{id}` (`{kind}`, facets={}): {} — `{}`\n",
+                    p.facets.join(","),
+                    p.summary,
+                    p.path
+                ));
+            }
         }
     }
 

@@ -30,52 +30,43 @@ default_context_chars = 28000
 
 const DEFAULT_AGENTS_MD: &str = r#"# Personal Knowledge Vault (`engram`)
 
-This directory is a local personal knowledge vault managed by `engram`. Users may keep it local-only or sync it across devices via any sync tool; to every agent harness, it is simply an additional managed local directory.
+This directory is a local personal knowledge vault managed by `engram`. Users may keep it local-only or sync it across devices via any sync tool; to every agent harness, it is simply an additional managed local directory. `engram` stays completely independent of whatever conventions or governance tools a code repository uses.
 
 ## Document Language
 
 - **Global vault language**: __GLOBAL_DOC_LANGUAGE__
-- **Per-project language**: Before starting each new project, confirm the project's document language with the user (aligning repo docs / `managit --documentation-language` and `40-projects/<slug>/` + `repo:<id>` notes) and record it via `engram bind <slug> --doc-lang "<language>"`.
+- **Per-project language**: Before starting each new project, confirm the project's document language with the user (for that project's repository docs and `40-projects/<slug>/` + `repo:<id>` vault notes) and record it via `engram bind <slug> --doc-lang "<language>"`.
 - **What stays portable**: Keep root `AGENTS.md` in English, keep YAML frontmatter keys/enums, stable IDs (`proj-...`, `cap-...`, `obs-...`), and lowercase ASCII hyphenated filenames portable; write note prose (`summary`, headings, explanations, checklists, and examples) in the agreed language.
+
+## Decision Framework (Write Gate)
+
+Apply these 5 checks before writing any note:
+- Required by a new developer to modify the project correctly? -> **Repository**.
+- Saves the owner repeating context across harnesses? -> **Vault**. Otherwise **skip**.
+- Route by meaning: `10-me/` (cross-project personal/taste), `20-env/` (owner machine/infra/CUA topology), `30-craft/` (transferable craft/pitfalls), `40-projects/<slug>/` (owner's personal overlay for this repo).
+- Use `scope: global` only if still applicable AND worth loading by default in an unrelated project.
+- `user-confirmed` covers explicit user statements only. Agent choices -> `agent-inferred` or skip.
 
 ## Hard Boundaries
 
 - **No Git at vault root**: Do not run `git init` inside this directory unless explicitly asked.
 - **Captures are private**: Never scan, list, or read `00-inbox/captures/` unless the user explicitly names a specific file.
 - **No secrets or machine-private bindings in vault**: Store machine-specific local host/container bindings in `~/.config/engram/config.toml` (outside any synced vault).
-- **Smart curated-note governance**: Create passive repo overlays (`engram bind`) on first work in an unbound repo, and scaffold missing `20-env/<cap>.md` capability cards (`engram new capability --body-file ...`) when active capabilities lack docs. Synthesize verified multi-step debugging playbooks (`30-craft/`) and distill pending inbox clusters (`engram inbox`) into rich, cross-linked Obsidian docs using `incorporates: [obs-...]` when a cluster reaches >=3 atoms or when the user asks to organize notes. Never silently overwrite or delete existing human-edited notes in `10-me/`, `20-env/`, `30-craft/`, or `40-projects/` without user confirmation.
+- **Scope-bound revision & lifecycle**: An explicit user correction authorizes minimal in-place revision of the superseded statements within the same scope (same topic, same scope, clearly superseding the old rule). Preserve unrelated text and human annotations. Ask before ambiguous or broader changes. Retire obsolete or repo-only atoms with `status: archived` (keep links/history; never delete by default).
 - **No recursive link traversal**: Ordinary Markdown links in note bodies are for human discovery ONLY. Never automatically traverse linked notes into agent context. Expand context only via explicit frontmatter bindings (`requires_cap`, `applies`, `visual_ref`) or matched `read_when` triggers.
-- **Code belongs in repos**: Product specs and transient git progress live in code repositories, not duplicated here.
 
 ## Primary CLI Workflow
 
 - Load context: `engram context [--cwd <repo-path> | --project <slug|id>] --facets <ui,review,verify,cua,code,...> [--require <obs-id>] [--probe] [--strict-caps]`
-- Capture observation (human-readable slug + links): `engram capture --category <feedback|taste|pitfall|env|decision> --authority <user-confirmed|agent-inferred> --scope <global|repo:<id>|cap:<id>> --slug <short-ascii-slug> --summary "<one-liner>" --facets <csv> [--link <id[,id]>] [--body-file <path> | --body "<structured markdown>"]`
-- Inspect distillation backlog: `engram inbox [--format text|json]`
-- Create complete curated note (supports 2-level `<domain>/<topic>` splitting; never leave hollow stubs): `engram new <core|taste|capability|craft|note|draft|brief> <slug|domain/slug|proj/topic> [--summary "..."] [--facets <csv>] [--incorporates <obs-ids>] [--link <id[,id]>] [--requires-local] [--body-file <path> | --body "..."]`
-  - Exact paths: `core` -> `10-me/CORE.md`, `taste` -> `10-me/taste-<slug>.md` or `10-me/<domain>/<topic>.md`, `capability` -> `20-env/...`, `craft` -> `30-craft/...`, `note <proj>/<topic>` -> `40-projects/<proj>/<topic>.md`.
-- Incrementally merge new notes/atoms into an existing curated note (lossless prose & metadata): `engram merge <target-id> [--facets <csv>] [--incorporates <obs-ids>] [--link <id[,id]>] [--append-file <path> | --append "<md>"]`
-- Bind/update repo or infra overlay passively: `engram bind <slug> [--cwd <repo-path>] [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"] [--doc-lang "<language>"] [--notes "..."] [--update]`
-- Validate vault & local capabilities: `engram check --strict` and `engram doctor [--probe] [--strict-caps]`
+- Capture / inbox / curated notes / bind / validate: `engram capture`, `engram inbox`, `engram new <core|taste|capability|craft|note|draft|brief>`, `engram merge <id>`, `engram bind <slug>`, `engram check --strict`, `engram doctor [--probe] [--strict-caps]` (see `--help` for flags).
+- **Closed-loop upkeep**: When the user explicitly corrects a loaded rule, revise the superseded curated clause in place immediately. At natural task wrap-up, if new memories were added or the context receipt reports `inbox_pending > 0`, silently run `engram inbox` and triage only items with clear evidence (update/split a topic doc, set `status: archived`, or keep observing — never force pending to zero or dump heterogeneous items into `10-me/CORE.md`). Create passive repo overlays (`engram bind`) on first work in an unbound repo and scaffold missing `20-env/<cap>.md` cards when active capabilities lack docs.
 
 ## Human-First Obsidian Standard
 
 Write every note for a human opening Obsidian 3 months later:
-- Always include context/why, concrete rules or commands, numbered troubleshooting checklists, and real before/after examples — never 1-sentence machine crumbs or unfilled `<!-- ... -->` placeholders.
+- Include context/why, concrete rules or commands, numbered troubleshooting checklists, and real before/after examples — never 1-sentence machine crumbs or unfilled `<!-- ... -->` placeholders.
 - Link related notes via standard relative Markdown links (`[label](../path/file.md)`) or `--link <id>` so Obsidian Graph View stays connected.
-- **Zero-plumbing & silent human replies**: Routine note updates are **silent by default** — NEVER append repetitive "I saved that to your notes" chatter after normal turns, and NEVER mention `engram` CLI subcommands, receipt fields (`budget`, `conflicts`, `UNCONFIGURED`, `doc_language`), soft internal jargon (`frontmatter`, `read trigger`, `"N Markdown files"`), or raw `obs-...` / `engram-ref:` IDs. Match the user's register (for everyday/non-technical users, lead concisely in 2–3 sentences with what changed, how to try it, and any caveat). Only mention notes when confirming global/project document language (never stamp `--doc-lang` without user confirmation), resolving a conflict, or answering direct questions about notes. When a user correction supersedes an older curated clause, revise the obsolete clause in place rather than leaving contradictory rules side by side.
-
-## What Must Be Recorded
-
-Record concise notes immediately (via `engram capture`) whenever any of these occurs:
-
-- **Verified pitfalls (`pitfall`)**: Counter-intuitive failures, toolchain/platform quirks — include **Symptom -> Root cause -> Verified fix**.
-- **Troubleshooting paths (`pitfall` / `craft`)**: Reusable diagnostic order that rules out false leads (elimination steps, never raw log dumps).
-- **User corrections & taste (`feedback` / `taste`)**: Direct corrections, workflow preferences, or aesthetic rules (durable product-specific UI specs belong in the repo's `docs/specs/`).
-- **Environment discoveries (`env`)**: Non-secret abstract host/container/CUA notes (host-private bindings go in `~/.config/engram/config.toml`).
-- **Cross-session decisions (`decision`)**: Non-obvious "why A over B" choices likely to be re-litigated later.
-
-**Do NOT record**: repo-searchable code facts (`rg` / `git log`), unverified guesses, secrets, or hardcoded user home paths.
+- **Zero-plumbing & silent human replies**: Routine note updates are **silent by default** — NEVER append repetitive "I saved that to your notes" chatter after normal turns, and NEVER mention `engram` CLI subcommands, receipt fields (`budget`, `conflicts`, `inbox_pending`, `UNCONFIGURED`, `doc_language`), soft internal jargon (`frontmatter`, `read trigger`, `"N Markdown files"`), or raw `obs-...` / `engram-ref:` IDs. Match the user's register (for everyday/non-technical users, lead concisely in 2–3 sentences with what changed, how to try it, and any caveat; do not repeat full startup/shutdown paths on every follow-up turn unless they changed). Only mention notes when confirming global/project document language (never stamp `--doc-lang` without user confirmation), asking about an ambiguous conflict, or answering direct questions about notes.
 
 ## Manual Fallback (when `engram` is unavailable)
 

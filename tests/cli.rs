@@ -614,6 +614,7 @@ fn context_loads_explicit_dependencies_and_prioritizes_applicable_atoms() {
         "omitted_by_budget",
         "missing_required",
         "warnings",
+        "inbox_pending",
     ] {
         assert!(receipt.get(field).is_some(), "{field} missing: {receipt}");
     }
@@ -643,10 +644,10 @@ fn context_loads_explicit_dependencies_and_prioritizes_applicable_atoms() {
     for id in ["craft-other", "obs-20240101-dddddd"] {
         assert!(!loaded.iter().any(|value| value == id), "{loaded:?}");
     }
-    let conflicts = receipt["conflicts"].to_string();
-    for id in ["obs-20240101-aaaaaa", "obs-20240101-bbbbbb"] {
-        assert!(conflicts.contains(id), "{conflicts}");
-    }
+    assert!(
+        receipt["conflicts"].as_array().unwrap().is_empty(),
+        "pseudo-semantic conflict heuristic should be removed: {receipt}"
+    );
     let md = f.run(
         &[
             "context",

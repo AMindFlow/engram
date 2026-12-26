@@ -695,8 +695,8 @@ fn opt_pass_2_budget_conflicts_dedup_suppression_comments_and_doctor_strict() {
         .unwrap();
     assert_eq!(tight.status.code(), Some(0));
     let tv: Value = serde_json::from_slice(&tight.stdout).unwrap();
-    assert!(!tv["conflicts"].as_array().unwrap().is_empty(), "{tv}");
-    assert!(tv["conflicts"].to_string().contains("omitted by budget"), "{tv}");
+    assert!(tv["conflicts"].as_array().unwrap().is_empty(), "{tv}");
+    assert!(tv["omitted_by_budget"].to_string().contains("Reject unknown JSON fields with 400"), "{tv}");
     let omitted_ids: Vec<&str> = tv["omitted_by_budget"].as_array().unwrap().iter().filter_map(|x| x["id"].as_str()).collect();
     let preview_ids: Vec<&str> = tv["previews"].as_array().unwrap().iter().filter_map(|x| x["id"].as_str()).collect();
     for oid in &omitted_ids {
@@ -720,6 +720,7 @@ fn opt_pass_2_budget_conflicts_dedup_suppression_comments_and_doctor_strict() {
         .unwrap();
     let md = String::from_utf8_lossy(&tight_md.stdout);
     assert!(md.contains("- diagnostics: conflicts="), "{md}");
+    assert!(md.contains("inbox_pending="), "{md}");
     assert!(md.contains("Reject unknown JSON fields with 400"), "{md}");
 
     // HTML comments stripped from scaffolded sections.
@@ -1161,9 +1162,11 @@ fn opt_pass_4_readable_slugs_links_conflicts_inbox_and_hollow_checks() {
     let _ = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=decision", "--authority=agent-inferred", "--scope=global", "--facets=misc", "--summary", "Prefer TOML manifests for workspace settings", "--body", "Inferred from repo layout."]).output().unwrap();
     let _ = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=decision", "--authority=agent-inferred", "--scope=global", "--facets=misc", "--summary", "Keep SQLite migrations strictly forward-only", "--body", "Inferred from schema history."]).output().unwrap();
     let sec_ctx = f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--facets=sec", "--format=json"]).output().unwrap();
-    assert_eq!(serde_json::from_slice::<Value>(&sec_ctx.stdout).unwrap()["conflicts"].as_array().unwrap().len(), 1);
+    let sec_json: Value = serde_json::from_slice(&sec_ctx.stdout).unwrap();
+    assert_eq!(sec_json["conflicts"].as_array().unwrap().len(), 0);
+    assert!(sec_json["loaded_ids"].to_string().contains("obs-"), "{sec_json}");
     let cjk_ctx = f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--facets=cjkui", "--format=json"]).output().unwrap();
-    assert_eq!(serde_json::from_slice::<Value>(&cjk_ctx.stdout).unwrap()["conflicts"].as_array().unwrap().len(), 1);
+    assert_eq!(serde_json::from_slice::<Value>(&cjk_ctx.stdout).unwrap()["conflicts"].as_array().unwrap().len(), 0);
     let inf_ctx = f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--facets=misc", "--format=json"]).output().unwrap();
     assert_eq!(serde_json::from_slice::<Value>(&inf_ctx.stdout).unwrap()["conflicts"].as_array().unwrap().len(), 0);
 
@@ -1301,7 +1304,7 @@ fn opt_pass_5_budget_merge_inbox_target_and_cap_scope_conflicts() {
     let _ = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=env", "--authority=user-confirmed", "--scope=cap:cap-usb-serial-bridge", "--facets=baud", "--summary", "Use 115200 baud default", "--body", "Default rate."]).output().unwrap();
     let _ = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=env", "--authority=user-confirmed", "--scope=cap:cap-usb-serial-bridge", "--facets=baud", "--summary", "Avoid 115200 baud on noisy hubs", "--body", "Rate conflict."]).output().unwrap();
     let cc2 = f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--facets=baud", "--format=json"]).output().unwrap();
-    assert_eq!(serde_json::from_slice::<Value>(&cc2.stdout).unwrap()["conflicts"].as_array().unwrap().len(), 1);
+    assert_eq!(serde_json::from_slice::<Value>(&cc2.stdout).unwrap()["conflicts"].as_array().unwrap().len(), 0);
 
     // Codex review regressions (all 8 findings):
     // (a) Scope-word opposing rule ("Enable Docker" vs "Disable Docker" under cap:cap-docker) MUST still conflict.
@@ -1313,7 +1316,7 @@ fn opt_pass_5_budget_merge_inbox_target_and_cap_scope_conflicts() {
     cfg_txt.push_str("[capabilities.cap-docker]\nprobe = \"echo ok\"\n");
     fs::write(&cfg, cfg_txt).unwrap();
     let dc = f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--facets=dock2", "--format=json"]).output().unwrap();
-    assert_eq!(serde_json::from_slice::<Value>(&dc.stdout).unwrap()["conflicts"].as_array().unwrap().len(), 1);
+    assert_eq!(serde_json::from_slice::<Value>(&dc.stdout).unwrap()["conflicts"].as_array().unwrap().len(), 0);
 
     // (b) `engram merge` preserves 0600 permissions, quoted `created`, rejects atom/suppressed/open-fence, ignores indented heading, and exact-matches link dests.
     #[cfg(unix)]
@@ -1806,4 +1809,138 @@ fn opt_pass_9_minimal_frontmatter_and_split_docs() {
     assert!(f.cli().args(["bind", "app-a", "--update", "--summary", "项目 A（已升级本地服务）", "--config", cfg.to_str().unwrap()]).output().unwrap().status.success());
     let app_a_md = fs::read_to_string(vault.join("40-projects/app-a/README.md")).unwrap();
     assert!(app_a_md.contains("# app-a\n\n项目 A（已升级本地服务）\n"), "{app_a_md}");
+}
+
+#[test]
+fn opt_pass_10_decoupling_inbox_previews_archived_and_no_false_conflicts() {
+    let f = TempFixture::new();
+    let vault = f.0.join("vault");
+    let cfg = f.0.join("engram-config.toml");
+    let repo_a = f.0.join("repo-a");
+    let repo_b = f.0.join("repo-b");
+    fs::create_dir_all(&repo_a).unwrap();
+    fs::create_dir_all(&repo_b).unwrap();
+
+    assert!(f.cli().args(["init", "--target", vault.to_str().unwrap(), "--obsidian", "--lang", "中文"]).output().unwrap().status.success());
+    fs::write(&cfg, format!("host = \"mac-v10\"\ndefault_vault = {:?}\n", vault.to_str().unwrap())).unwrap();
+
+    // 1. Product decoupling: generated AGENTS.md and SKILL.md contain ZERO references to `managit`.
+    let agents_md = fs::read_to_string(vault.join("AGENTS.md")).unwrap();
+    assert!(!agents_md.to_ascii_lowercase().contains("managit"), "AGENTS.md leaked managit");
+    let skill_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("skills/engram/SKILL.md");
+    let skill_md = fs::read_to_string(&skill_path).unwrap();
+    assert!(!skill_md.to_ascii_lowercase().contains("managit"), "SKILL.md leaked managit");
+
+    // Create thin CORE.md and two projects with split topic notes.
+    assert!(f.cli().args(["new", "core", "core", "--config", cfg.to_str().unwrap(), "--summary", "个人核心索引", "--body", "保持极简。"]).output().unwrap().status.success());
+    assert!(f.cli().args(["bind", "app-a", "--cwd", repo_a.to_str().unwrap(), "--doc-lang", "中文", "--summary", "项目 A", "--config", cfg.to_str().unwrap()]).output().unwrap().status.success());
+    assert!(f.cli().args(["bind", "app-b", "--cwd", repo_b.to_str().unwrap(), "--doc-lang", "中文", "--summary", "项目 B", "--config", cfg.to_str().unwrap()]).output().unwrap().status.success());
+    assert!(f.cli().args(["new", "note", "app-a/verify-env", "--config", cfg.to_str().unwrap(), "--facets", "verify,cua", "--summary", "项目 A 本机验证边界", "--body", "仅用独立模拟数据目录验证。"]).output().unwrap().status.success());
+    assert!(f.cli().args(["new", "note", "app-b/other-note", "--config", cfg.to_str().unwrap(), "--facets", "verify", "--summary", "项目 B 专属笔记", "--body", "不得串入项目 A 预览。"]).output().unwrap().status.success());
+
+    // 2. Round 3 false-positive summaries (de1i8d vs sw978p) yield 0 conflicts + accurate inbox_pending.
+    let cap_a = f.cli().args([
+        "capture", "--config", cfg.to_str().unwrap(),
+        "--category=feedback", "--authority=user-confirmed", "--scope=global", "--facets=ui,code",
+        "--summary", "没记时间的骑行允许手补哪天骑的且绝不编钟点，筛选分享重扫留底与历史版本全联动",
+        "--body", "保留真实时间精度，绝不伪造 00:00。",
+    ]).output().unwrap();
+    assert!(cap_a.status.success(), "{cap_a:?}");
+    let cap_b = f.cli().args([
+        "capture", "--config", cfg.to_str().unwrap(),
+        "--category=feedback", "--authority=user-confirmed", "--scope=global", "--facets=ui,code",
+        "--summary", "册子留底需网页一键触发、换回前先对比增删与改名随记、点头确认后支持一键反悔，且绝不动原轨迹文件",
+        "--body", "高风险恢复前先对比确认并支持撤销。",
+    ]).output().unwrap();
+    assert!(cap_b.status.success(), "{cap_b:?}");
+    let cap_a_out = String::from_utf8_lossy(&cap_a.stdout);
+    let rel_a = cap_a_out.lines().find_map(|l| l.strip_prefix("path: ")).unwrap().trim().to_string();
+
+    // 3. `context` exposes accurate inbox_pending, zero conflicts, and unloaded project sub-notes with facets (no cross-project leak).
+    let ctx_out = f.cli().args([
+        "context", "--config", cfg.to_str().unwrap(),
+        "--cwd", repo_a.to_str().unwrap(), "--facets=ui", "--format=json",
+    ]).output().unwrap();
+    assert_eq!(ctx_out.status.code(), Some(0));
+    let cv: Value = serde_json::from_slice(&ctx_out.stdout).unwrap();
+    assert_eq!(cv["conflicts"].as_array().unwrap().len(), 0, "{cv}");
+    assert_eq!(cv["inbox_pending"], 2, "{cv}");
+    let previews = cv["previews"].as_array().unwrap();
+    let p_a = previews.iter().find(|p| p["id"] == "note-app-a-verify-env").expect("missing unloaded project note preview");
+    assert_eq!(p_a["facets"], serde_json::json!(["verify", "cua"]), "{p_a}");
+    assert!(!previews.iter().any(|p| p["id"] == "note-app-b-other-note"), "leaked other project note: {previews:?}");
+
+    let ctx_md = String::from_utf8_lossy(
+        &f.cli().args([
+            "context", "--config", cfg.to_str().unwrap(),
+            "--cwd", repo_a.to_str().unwrap(), "--facets=ui", "--format=md",
+        ]).output().unwrap().stdout,
+    ).to_string();
+    assert!(ctx_md.contains("inbox_pending=2"), "{ctx_md}");
+    assert!(ctx_md.contains("facets=verify,cua"), "{ctx_md}");
+
+    // 4. `inbox` for global/feedback NEVER targets or recommends CORE.md / core-profile.
+    let ib_out = f.cli().args(["inbox", "--config", cfg.to_str().unwrap(), "--format=json"]).output().unwrap();
+    let iv: Value = serde_json::from_slice(&ib_out.stdout).unwrap();
+    let fb_group = iv["groups"].as_array().unwrap().iter().find(|g| g["scope"] == "global" && g["category"] == "feedback").unwrap();
+    assert!(!fb_group["existing_targets"].as_array().unwrap().iter().any(|t| t["kind"] == "core"), "{fb_group}");
+    let next = fb_group["suggested_next"].as_str().unwrap();
+    assert!(!next.contains("core-profile") && !next.contains("Merge into existing"), "{next}");
+    assert!(!next.contains("new core core"), "{next}");
+
+    // 5. Setting `status: archived` on a minimal-frontmatter atom excludes it from context and inbox_pending while passing check --strict.
+    let atom_a_path = vault.join(&rel_a);
+    let atom_a_txt = fs::read_to_string(&atom_a_path).unwrap();
+    let archived_txt = atom_a_txt.replacen("---\n", "---\nstatus: archived\n", 1);
+    fs::write(&atom_a_path, archived_txt).unwrap();
+
+    let ctx_after: Value = serde_json::from_slice(
+        &f.cli().args([
+            "context", "--config", cfg.to_str().unwrap(),
+            "--cwd", repo_a.to_str().unwrap(), "--facets=ui", "--format=json",
+        ]).output().unwrap().stdout,
+    ).unwrap();
+    assert_eq!(ctx_after["inbox_pending"], 1, "{ctx_after}");
+    let ib_after: Value = serde_json::from_slice(
+        &f.cli().args(["inbox", "--config", cfg.to_str().unwrap(), "--format=json"]).output().unwrap().stdout,
+    ).unwrap();
+    assert_eq!(ib_after["inbox_pending_atoms"], 1, "{ib_after}");
+    assert_eq!(ib_after["suppressed_distilled_atoms"], 1, "{ib_after}");
+    assert_eq!(f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap().status.code(), Some(0));
+
+    // 6. Codex review regressions:
+    // (a) Global `env` atom with no matching 20-env card keeps `20-env/` recommendation.
+    assert!(f.cli().args([
+        "capture", "--config", cfg.to_str().unwrap(),
+        "--category=env", "--authority=user-confirmed", "--scope=global", "--facets=docker",
+        "--summary", "本机编译需使用独立容器工具链",
+        "--body", "避免污染宿主环境。",
+    ]).output().unwrap().status.success());
+    let ib_env: Value = serde_json::from_slice(
+        &f.cli().args(["inbox", "--config", cfg.to_str().unwrap(), "--format=json"]).output().unwrap().stdout,
+    ).unwrap();
+    let env_group = ib_env["groups"].as_array().unwrap().iter().find(|g| g["scope"] == "global" && g["category"] == "env").unwrap();
+    assert!(env_group["suggested_next"].as_str().unwrap().contains("20-env/"), "{env_group}");
+
+    // (b) Pinned project ID (`proj-legacy` at `40-projects/legacy-dir/README.md`) recommends directory slug `legacy-dir/<topic>`, not `legacy/<topic>`.
+    let pinned_dir = vault.join("40-projects/legacy-dir");
+    fs::create_dir_all(&pinned_dir).unwrap();
+    fs::write(
+        pinned_dir.join("README.md"),
+        "---\nid: proj-legacy\nsummary: 历史项目\ndoc_language: 中文\n---\n# legacy-dir\n\n历史项目\n",
+    ).unwrap();
+    assert!(f.cli().args([
+        "capture", "--config", cfg.to_str().unwrap(),
+        "--category=decision", "--authority=user-confirmed", "--scope=repo:proj-legacy", "--facets=ops",
+        "--summary", "本机验收必须走独立测试库",
+        "--body", "防止污染本地真数据。",
+    ]).output().unwrap().status.success());
+    let ib_pin: Value = serde_json::from_slice(
+        &f.cli().args(["inbox", "--config", cfg.to_str().unwrap(), "--format=json"]).output().unwrap().stdout,
+    ).unwrap();
+    let pin_group = ib_pin["groups"].as_array().unwrap().iter().find(|g| g["scope"] == "repo:proj-legacy").unwrap();
+    assert!(pin_group["suggested_next"].as_str().unwrap().contains("engram new note legacy-dir/<topic>"), "{pin_group}");
+
+    // (c) SKILL.md preserves role-based captures boundary.
+    assert!(skill_md.contains("roles.captures"), "SKILL.md lost role-based captures protection");
 }
