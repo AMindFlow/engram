@@ -208,7 +208,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         }
     };
     let cwd_raw = args.get("--cwd").unwrap_or(".");
-    let checkout = inspect(cwd_raw, true)?;
+    let checkout = inspect(cwd_raw, args.get("--project").is_none())?;
     let cwd_canon = checkout.cwd.clone();
     let active_facets: Vec<String> = args
         .csv("--facets")
@@ -335,29 +335,59 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
     };
 
     // 1. Project match & constraints (constraints are NEVER dropped by budget).
-    let (matched_idx, ambiguous_matches) = match match_project(&vault, &checkout) {
-        ProjectMatch::None => (None, Vec::new()),
-        ProjectMatch::Matched(i) => {
-            if doc_is_active(&vault.docs[i], &vault) {
-                (Some(i), Vec::new())
-            } else {
-                (None, Vec::new())
+    let (matched_idx, ambiguous_matches) = if let Some(proj_arg) = args.get("--project") {
+        let proj_target = proj_arg.trim();
+        let proj_prefixed = format!("proj-{proj_target}");
+        let hits: Vec<usize> = vault
+            .docs
+            .iter()
+            .enumerate()
+            .filter(|(_, d)| {
+                doc_is_active(d, &vault)
+                    && d.kind() == "project"
+                    && d.meta
+                        .id
+                        .as_deref()
+                        .is_some_and(|id| id == proj_target || id == proj_prefixed)
+            })
+            .map(|(i, _)| i)
+            .collect();
+        match hits.as_slice() {
+            [] => {
+                eprintln!("engram: project '{proj_target}' not found or inactive");
+                return Ok(2);
+            }
+            [idx] => (Some(*idx), Vec::new()),
+            _ => {
+                eprintln!("engram: ambiguous --project '{proj_target}'");
+                return Ok(2);
             }
         }
-        ProjectMatch::Ambiguous(idxs) => {
-            let names: Vec<String> = idxs
-                .iter()
-                .map(|&i| {
-                    let d = &vault.docs[i];
-                    d.meta.id.clone().unwrap_or_else(|| d.rel_path.clone())
-                })
-                .collect();
-            warnings.push(format!(
-                "ambiguous project match for '{}': {} (refusing to guess)",
-                cwd_canon.display(),
-                names.join(", ")
-            ));
-            (None, names)
+    } else {
+        match match_project(&vault, &checkout) {
+            ProjectMatch::None => (None, Vec::new()),
+            ProjectMatch::Matched(i) => {
+                if doc_is_active(&vault.docs[i], &vault) {
+                    (Some(i), Vec::new())
+                } else {
+                    (None, Vec::new())
+                }
+            }
+            ProjectMatch::Ambiguous(idxs) => {
+                let names: Vec<String> = idxs
+                    .iter()
+                    .map(|&i| {
+                        let d = &vault.docs[i];
+                        d.meta.id.clone().unwrap_or_else(|| d.rel_path.clone())
+                    })
+                    .collect();
+                warnings.push(format!(
+                    "ambiguous project match for '{}': {} (refusing to guess)",
+                    cwd_canon.display(),
+                    names.join(", ")
+                ));
+                (None, names)
+            }
         }
     };
 
@@ -490,16 +520,16 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         }
         let sup_reason = if let Some(id) = doc.meta.id.as_deref() {
             if let Some(owners) = vault.incorporated_by.get(id) {
-                Some(format!("incorporated_by:{}", owners.join(",")))
+                Some(format!("incorporated_by: {}", owners.join(", ")))
             } else if let Some(owners) = vault.superseded_by.get(id) {
-                Some(format!("superseded_by:{}", owners.join(",")))
+                Some(format!("superseded_by: {}", owners.join(", ")))
             } else if doc.meta.is_inactive() {
-                Some(format!("inactive:{}", doc.meta.status.as_deref().unwrap_or("inactive")))
+                Some(format!("inactive: {}", doc.meta.status.as_deref().unwrap_or("inactive")))
             } else {
                 None
             }
         } else if doc.meta.is_inactive() {
-            Some(format!("inactive:{}", doc.meta.status.as_deref().unwrap_or("inactive")))
+            Some(format!("inactive: {}", doc.meta.status.as_deref().unwrap_or("inactive")))
         } else {
             None
         };
@@ -739,6 +769,7 @@ fn format_markdown(out: &ContextOutput) -> String {
     for sr in &r.suppressed_records {
         s.push_str(&format!("- suppressed: `{}` ({})\n", sr.id, sr.reason));
     }
+    s.push_str("- authority_order: user-confirmed > agent-inferred (conflicts surfaced; resolve explicitly)\n");
     s.push_str(&format!(
         "- diagnostics: conflicts={}, omitted_by_budget={}, missing_required={}, warnings={}\n",
         r.conflicts.len(),

@@ -11,8 +11,9 @@ Treat any `engram` vault purely as an additional managed local directory (the us
 
 1. **Load context** at session start, repo/worktree switch, before `review`, and before `verify`/`cua`:
    ```sh
-   engram context --cwd <repo-path> --facets <ui,review,verify,cua,code,...> [--require <obs-id>] [--probe] [--strict-caps] [--format md|json]
+   engram context [--cwd <repo-path> | --project <slug|id>] --facets <ui,review,verify,cua,code,...> [--require <obs-id>] [--probe] [--strict-caps] [--format md|json]
    ```
+   - Use `--project <slug|id>` for pure `type: infra` overlays (no code repo) or explicit manual selection; missing/ambiguous `--project` fails closed with exit `2`.
    - `engram context` strips HTML comment scaffold prompts (`<!-- ... -->`) and counts section content + metadata chars in `used_chars`. Conflict detection covers all matched candidate atoms even when trimmed by `--budget`, and `suppressed_records` lists exact suppressed IDs with reasons.
 - Inspect the **Context Receipt** first: `vault`, `matched_project`, `constraints`, `suppressed_records`, `capabilities`, `conflicts`, `omitted_by_budget` (including `summary`), `missing_required`, and `warnings`.
    - Every loaded section includes its `summary` and structured metadata (`kind`/`category`/`scope`/`facets`/`source`/`created`) plus `visual_ref` dimensions/usability warnings when attached.
@@ -41,10 +42,11 @@ Treat any `engram` vault purely as an additional managed local directory (the us
    engram new <core|taste|capability|craft|draft|brief> <slug> [--summary "<text>"] [--facets <csv>] [--read-when <item[,item]>] [--requires-local]
    ```
 
-4. **Bind a repo passively** (NEVER writes inside the target repo):
+4. **Bind or update a repo/infra overlay passively** (NEVER writes inside the target repo):
    ```sh
-   engram bind <slug> --cwd <repo-path> [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"]
+   engram bind <slug> [--cwd <repo-path>] [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"] [--update]
    ```
+   - Prefer `--update` when refreshing `match:` (e.g., after adding a Git remote) so existing `requires_cap`, `applies`, `constraints`, and body prose are preserved.
 
 5. **Validate vault hygiene** and environment health:
    ```sh
@@ -69,7 +71,7 @@ Treat any `engram` vault purely as an additional managed local directory (the us
 
 Keep **"code in the repo (`managit`), experience in the vault (`engram`)"**:
 - **Cross-project personal taste & local host topology** -> Vault evergreen (`10-me/`, `20-env/`, `30-craft/`).
-- **Accepted durable product requirements (including UI/UX non-functional specs)** -> Code repo (`docs/specs/`; note `managit` forbids frontmatter on `docs/specs/{spike,official,superseded}/*.md`, whereas `engram` requires frontmatter on vault notes).
+- **Accepted durable product requirements (including UI/UX non-functional specs)** -> Code repo (`docs/specs/`; note `managit` forbids frontmatter on `docs/specs/{spike,official,superseded}/*.md`, whereas `engram` requires frontmatter on vault notes). Keep accepted product UI rules in the repo promptly — Round 3 stranger audits showed that unpromoted visual rules left only in `engram` make `managit`-only collaborators unable to distinguish defects from intent.
 - **In-flight session-emergent observations** -> `engram capture` atom (`00-inbox/atoms/`). During distillation, record `incorporates: [<obs-id>, ...]` in the target evergreen doc so readers deterministically suppress the atom even across out-of-order syncs.
 
 | `kind` | Required frontmatter keys |

@@ -747,7 +747,7 @@ fn opt_pass_2_budget_conflicts_dedup_suppression_comments_and_doctor_strict() {
     assert_eq!(sup.status.code(), Some(0));
     let sv: Value = serde_json::from_slice(&sup.stdout).unwrap();
     assert_eq!(sv["suppressed_records"][0]["id"], id1);
-    assert_eq!(sv["suppressed_records"][0]["reason"], "incorporated_by:cap-portable");
+    assert_eq!(sv["suppressed_records"][0]["reason"], "incorporated_by: cap-portable");
 
     // Inline `<!--` prose and 4-backtick code fences MUST NOT be erased!
     fs::write(
@@ -764,4 +764,154 @@ fn opt_pass_2_budget_conflicts_dedup_suppression_comments_and_doctor_strict() {
     assert!(kmd.contains("Keep this line!") && kmd.contains("<!-- literal -->") && kmd.contains("Tail line."), "{kmd}");
     assert!(!kmd.contains("standalone scaffold hint"), "{kmd}");
     assert!(kmd.contains("created=2026-12-01") && kmd.contains("updated=2026-12-26"), "{kmd}");
+}
+
+#[test]
+fn opt_pass_3_project_flag_bind_update_check_placeholder_and_doctor_portable() {
+    let f = TempFixture::new();
+    let vault = f.0.join("vault");
+    let cfg = f.0.join("cfg.toml");
+    assert!(f.cli().args(["init", "--target"]).arg(&vault).output().unwrap().status.success());
+    let init_out = f.cli().args(["init", "--target"]).arg(f.0.join("vault2")).output().unwrap();
+    assert!(String::from_utf8_lossy(&init_out.stdout).contains("[capabilities.<cap-id>]"));
+
+    assert!(f.cli().args(["new", "capability", "ssh-ops", "--requires-local", "--facets", "infra", "--vault", vault.to_str().unwrap()]).output().unwrap().status.success());
+    assert!(f.cli().args(["new", "capability", "lint-doc", "--facets", "infra", "--vault", vault.to_str().unwrap()]).output().unwrap().status.success());
+    assert!(f.cli().args(["new", "craft", "dns-runbook", "--facets", "infra", "--vault", vault.to_str().unwrap()]).output().unwrap().status.success());
+
+    // Bind pure type: infra project (no repo / empty match:).
+    assert!(f
+        .cli()
+        .args([
+            "bind",
+            "homelab",
+            "--type",
+            "infra",
+            "--vault",
+            vault.to_str().unwrap(),
+            "--cap",
+            "cap-ssh-ops,cap-lint-doc",
+            "--apply",
+            "craft-dns-runbook",
+            "--constraint",
+            "Never delete kube-system",
+        ])
+        .output()
+        .unwrap()
+        .status
+        .success());
+
+    // Append custom body prose, then run `bind --update` and confirm bindings + body survive!
+    let readme_path = vault.join("40-projects/homelab/README.md");
+    let mut txt = fs::read_to_string(&readme_path).unwrap();
+    txt.push_str("\nCustom homelab topology notes.\n");
+    fs::write(&readme_path, txt).unwrap();
+
+    let upd = f
+        .cli()
+        .args([
+            "bind",
+            "homelab",
+            "--update",
+            "--vault",
+            vault.to_str().unwrap(),
+            "--constraint",
+            "Keep backups offline",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(upd.status.code(), Some(0), "{upd:?}");
+    let after_upd = fs::read_to_string(&readme_path).unwrap();
+    assert!(after_upd.contains("cap-ssh-ops") && after_upd.contains("craft-dns-runbook"), "{after_upd}");
+    assert!(after_upd.contains("Never delete kube-system") && after_upd.contains("Keep backups offline"), "{after_upd}");
+    assert!(after_upd.contains("Custom homelab topology notes."), "{after_upd}");
+
+    // `--update` and `--force` together must exit 2.
+    let both = f.cli().args(["bind", "homelab", "--update", "--force", "--vault", vault.to_str().unwrap()]).output().unwrap();
+    assert_eq!(both.status.code(), Some(2));
+
+    // `--force` overwrite warns loudly about replacing existing bindings/body.
+    let forced = f.cli().args(["bind", "homelab", "--force", "--type", "infra", "--vault", vault.to_str().unwrap()]).output().unwrap();
+    assert_eq!(forced.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&forced.stderr).contains("prefer --update"), "{forced:?}");
+    // Restore for remaining checks.
+    fs::write(&readme_path, after_upd).unwrap();
+
+    fs::write(
+        &cfg,
+        format!(
+            "default_vault = {:?}\n[capabilities.cap-ssh-ops]\nprobe = \"echo ok\"\n",
+            vault.to_str().unwrap()
+        ),
+    )
+    .unwrap();
+
+    // `--project` resolves pure type: infra cleanly with --probe --strict-caps.
+    let ctx_ok = f
+        .cli()
+        .args([
+            "context",
+            "--config",
+            cfg.to_str().unwrap(),
+            "--project",
+            "homelab",
+            "--facets",
+            "infra",
+            "--probe",
+            "--strict-caps",
+            "--format=json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(ctx_ok.status.code(), Some(0), "{ctx_ok:?}");
+    let cv: Value = serde_json::from_slice(&ctx_ok.stdout).unwrap();
+    assert_eq!(cv["matched_project"], "proj-homelab");
+    assert_eq!(cv["constraints"][0], "Never delete kube-system");
+
+    // MD receipt contains self-contained authority_order line.
+    let ctx_md = f
+        .cli()
+        .args(["context", "--config", cfg.to_str().unwrap(), "--project", "proj-homelab", "--format=md"])
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&ctx_md.stdout).contains("- authority_order: user-confirmed > agent-inferred"));
+
+    // Unknown --project fails closed with exit 2.
+    let ctx_miss = f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--project", "ghost"]).output().unwrap();
+    assert_eq!(ctx_miss.status.code(), Some(2));
+
+    // `doctor` includes PORTABLE_ONLY capability from project overlay.
+    let doc = f.cli().args(["doctor", "--config", cfg.to_str().unwrap(), "--format=json"]).output().unwrap();
+    assert_eq!(doc.status.code(), Some(0));
+    let dv: Value = serde_json::from_slice(&doc.stdout).unwrap();
+    assert!(dv["capabilities"].as_array().unwrap().iter().any(|c| c["id"] == "cap-lint-doc" && c["status"] == "PORTABLE_ONLY"), "{dv}");
+
+    // `check --strict` warns/fails on tiny 1x1 PNG visual_ref.
+    let mut png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec();
+    png.extend_from_slice(&1u32.to_be_bytes());
+    png.extend_from_slice(&1u32.to_be_bytes());
+    png.extend_from_slice(&[8, 2, 0, 0, 0, 0, 0, 0, 0]);
+    fs::write(vault.join("99-assets/dot.png"), png).unwrap();
+    let _ = f.cli().args(["capture", "--vault", vault.to_str().unwrap(), "--category=taste", "--authority=user-confirmed", "--scope=global", "--summary", "Dot test", "--visual-ref", "99-assets/dot.png"]).output().unwrap();
+    let chk_strict = f.cli().args(["check", "--strict", "--vault", vault.to_str().unwrap()]).output().unwrap();
+    assert_eq!(chk_strict.status.code(), Some(1), "{chk_strict:?}");
+    assert!(String::from_utf8_lossy(&chk_strict.stdout).contains("tiny placeholder (1x1 px)"), "{chk_strict:?}");
+
+    // `--update` preserves status/incorporates/id, `--force` replaces malformed overlay, and `proj-` slug lookup works cleanly.
+    let mut upd_src = fs::read_to_string(&readme_path).unwrap();
+    upd_src = upd_src.replace("status: active", "status: paused").replace("updated:", "incorporates: [obs-old-1]\nupdated:");
+    fs::write(&readme_path, upd_src).unwrap();
+    assert!(f.cli().args(["bind", "homelab", "--update", "--vault", vault.to_str().unwrap()]).output().unwrap().status.success());
+    let preserved = fs::read_to_string(&readme_path).unwrap();
+    assert!(preserved.contains("status: paused") && preserved.contains("incorporates: [obs-old-1]"), "{preserved}");
+
+    fs::write(&readme_path, "---\nbad frontmatter\n").unwrap();
+    let force_malformed = f.cli().args(["bind", "homelab", "--force", "--type", "infra", "--vault", vault.to_str().unwrap()]).output().unwrap();
+    assert_eq!(force_malformed.status.code(), Some(0), "{force_malformed:?}");
+
+    assert!(f.cli().args(["bind", "proj-demo", "--type", "infra", "--vault", vault.to_str().unwrap()]).output().unwrap().status.success());
+    let pd = f.cli().args(["context", "--vault", vault.to_str().unwrap(), "--project", "proj-demo", "--format=json"]).output().unwrap();
+    assert_eq!(pd.status.code(), Some(0), "{pd:?}");
+    let pdv: Value = serde_json::from_slice(&pd.stdout).unwrap();
+    assert_eq!(pdv["matched_project"], "proj-proj-demo");
 }

@@ -2,11 +2,11 @@ use crate::{bind, capture, check, config, context, doctor, init, new, Result};
 use std::{collections::BTreeMap, ffi::OsString};
 
 const COMMANDS: &[(&str, &str)] = &[
-    ("context", "--cwd --facets --budget --require* --probe! --strict-caps! --format"),
+    ("context", "--cwd --project --facets --budget --require* --probe! --strict-caps! --format"),
     ("capture", "--category --authority --scope --summary --facets --source --visual-ref --supersedes --slug --body --body-file"),
     ("check", "--strict! --format"),
     ("init", "--target --obsidian! --allow-nonempty!"),
-    ("bind", "--cwd --type --cap* --apply* --constraint* --summary --force!"),
+    ("bind", "--cwd --type --cap* --apply* --constraint* --summary --update! --force!"),
     ("new", "--summary --facets --read-when* --requires-local! --force!"),
     ("doctor", "--probe! --strict-caps! --format"),
 ];
@@ -47,6 +47,7 @@ impl Args {
                     "--format" => " <text|json>",
                     "--type" => " <repo|infra>",
                     "--budget" => " <section+meta chars>",
+                    "--project" => " <slug|id>",
                     "--category" => " <feedback|taste|pitfall|env|decision>",
                     "--authority" => " <user-confirmed|agent-inferred>",
                     "--scope" => " <global|repo:id|cap:id>",
@@ -160,6 +161,7 @@ impl Args {
             if !args.flag(key) { return Err(format!("missing {key}")); }
         }
         if args.flag("--body") && args.flag("--body-file") { return Err("choose --body or --body-file".into()); }
+        if args.flag("--update") && args.flag("--force") { return Err("choose --update or --force, not both".into()); }
         if let Some(format) = args.get("--format") {
             let primary = if args.command == "context" { "md" } else { "text" };
             if format != primary && format != "json" { return Err(format!("--format must be {primary} or json")); }

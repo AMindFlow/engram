@@ -4,7 +4,7 @@ use crate::config::ResolvedConfig;
 use crate::frontmatter::{
     ALLOWED_AUTHORITIES, ALLOWED_CATEGORIES, ALLOWED_KINDS, ALLOWED_PROJECT_TYPES, ALLOWED_STATUSES,
 };
-use crate::vault::{norm_rel, visual_ref, Vault};
+use crate::vault::{inspect_visual_asset, norm_rel, visual_ref, Vault};
 use crate::Result;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -368,8 +368,20 @@ fn validate_meta(
     }
 
     if let Some(ref vr) = m.visual_ref {
-        if let Err(err) = visual_ref(vault_root, vr, captures_role) {
-            report.errors.push(format!("{rel}: {err}"));
+        match visual_ref(vault_root, vr, captures_role) {
+            Ok(abs) => {
+                let info = inspect_visual_asset(&abs);
+                if info.is_tiny_placeholder() {
+                    if let (Some(w), Some(h)) = (info.width, info.height) {
+                        report.warnings.push(format!(
+                            "{rel}: visual_ref '{vr}' is a tiny placeholder ({w}x{h} px); not sufficient for visual review"
+                        ));
+                    }
+                }
+            }
+            Err(err) => {
+                report.errors.push(format!("{rel}: {err}"));
+            }
         }
     }
 }

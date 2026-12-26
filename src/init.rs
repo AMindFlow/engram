@@ -43,10 +43,10 @@ This directory is a local personal knowledge vault managed by `engram`. Users ma
 
 ## Primary CLI Workflow
 
-- Load context: `engram context --cwd <repo-path> --facets <ui,review,verify,cua,code,...> [--require <obs-id>] [--probe] [--strict-caps]`
+- Load context: `engram context [--cwd <repo-path> | --project <slug|id>] --facets <ui,review,verify,cua,code,...> [--require <obs-id>] [--probe] [--strict-caps]`
 - Capture observation: `engram capture --category <feedback|taste|pitfall|env|decision> --authority <user-confirmed|agent-inferred> --scope <global|repo:<id>|cap:<id>> --summary "<one-liner>" --facets <csv>`
 - Scaffold curated note (built-in templates, zero drift): `engram new <core|taste|capability|craft|draft|brief> <slug>`
-- Bind repo passively (never edits target repo): `engram bind <slug> --cwd <repo-path> [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"]`
+- Bind/update repo or infra overlay passively: `engram bind <slug> [--cwd <repo-path>] [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"] [--update]`
 - Validate vault & local capabilities: `engram check --strict` and `engram doctor [--probe] [--strict-caps]`
 
 ## What Must Be Recorded
@@ -166,6 +166,9 @@ pub(crate) fn run(args: &Args) -> Result<u8> {
     if !skipped.is_empty() {
         println!("preserved existing: {}", skipped.join(", "));
     }
+    println!("next: configure local vault & capability bindings in ~/.config/engram/config.toml (outside synced vault):");
+    println!("  default_vault = \"my-vault\"  |  [vaults] my-vault = \"/path/to/vault\"");
+    println!("  [capabilities.<cap-id>] probe = \"<read-only check>\"  # host-specific keys live here");
     Ok(0)
 }
 

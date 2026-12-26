@@ -249,7 +249,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         .unwrap_or(false);
 
     let vault_opt = crate::vault::Vault::load(&cfg.vault_root, &cfg.vault_config).ok();
-    let capabilities: Vec<CapabilityStatus> = cfg
+    let mut capabilities: Vec<CapabilityStatus> = cfg
         .capabilities
         .iter()
         .map(|(id, binding)| {
@@ -272,6 +272,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         })
         .collect();
 
+    let mut seen_portable = std::collections::BTreeSet::new();
     let mut unbound_local_capabilities = Vec::new();
     if let Some(ref vault) = vault_opt {
         for doc in &vault.docs {
@@ -294,6 +295,17 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
                 let needs_local = cap_doc.is_none_or(|d| d.meta.requires_local);
                 if needs_local {
                     unbound_local_capabilities.push(format!("{pid}:{cap_id}"));
+                } else if seen_portable.insert(cap_id.clone()) {
+                    let cd = cap_doc.unwrap();
+                    capabilities.push(resolve_capability(
+                        cap_id,
+                        false,
+                        true,
+                        Some(cd.rel_path.clone()),
+                        cd.meta.summary.clone(),
+                        None,
+                        false,
+                    ));
                 }
             }
         }

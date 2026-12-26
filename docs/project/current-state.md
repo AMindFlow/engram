@@ -8,32 +8,32 @@ read_when:
 
 # 当前状态
 
-> 本文件采用缓更新策略，主要在阶段/里程碑切换、验证入口变更或阶段性风险调整时更新，不重复 [项目概述](overview.md) 中的长期信息。日常在途进度与最新断点请直接从活跃交接文档切入（主线见 [跨会话交接文档](../.agent/handoff.md)，特性分支/并行 worktree 见 `docs/.agent/handoffs/<branch-or-workpack>.md`）。
+> 本文件采用缓更新策略，主要在阶段/里程碑切换、验证入口变更或阶段性风险调整时更新，不重复 [项目概述](overview.md) 中的长期信息。
 
 ## 基线状态
 
-- **当前阶段**：项目骨架已初始化（路线图保持模板状态，待用户补充较完整的愿景与需求后再拆解阶段）。
-- **默认分支**：`main`（遵循 GitHub Flow；配置远端仓库后所有改动走 PR）。
+- **当前阶段**：已完成 `engram 0.0.3`（3 轮优化 × 9 个不重复模拟项目实测闭环；`0.1.0` 待主理人人工验收后发布）。
+- **默认分支**：`main`（GitHub Flow；当前推进分支 `feat/engram-mvp`，远端 `AMindFlow/engram` 私有仓）。
+- **合并策略**：`pr-update-and-merge`（私有免费组织暂不支持 repository ruleset）。
 
 ## 阶段焦点
 
-- 在用户提供较完整的愿景与核心需求后，共同设计并确认 [项目路线图](roadmap.md)（在此之前保持模板状态，不自动划分模糊 Phase）。
-- 按确认后的当前阶段在 [需求总览](../requirements/overview.md) 登记首批需求，并在 `docs/specs/spike/` 编写首批规格。
-- 细化 [项目概述](overview.md) 中的范围边界、领域术语与模块架构。
+- 由主理人审阅 `AMindFlow/engram` PR 与 `~/Temporary/engram-exp/MASTER-REPORT.md`，确认是否合入并发布 `0.1.0`。
+- 按需在后续迭代规划跨 Harness 原生 Hook 封装或可选 MCP 适配子命令。
 
 ## 未决决策与已知风险
 
-- 立项路线图（[项目路线图](roadmap.md)）与首批需求（[需求总览](../requirements/overview.md)）尚未填充确认。
-- 技术栈若仍为 `TBD`，须在首批正式开发前由用户确认并同步更新根 `AGENTS.md` 与 [项目概述](overview.md)。
-- 仓库尚无业务代码、自动化业务测试及 CI 流水线；尚未配置 Git 远端时，本地推进须遵循用户授权边界，可通过 `managit remote setup` 或手动配置远端后按 [GitHub Flow](../workflow/git.md) 恢复完整 PR 流程。
+- 远端免费私有组织暂未启用 branch ruleset，合入依赖 PR 检查与人工确认。
+- 探针 `PROBE_OK` 反映用户配置命令的退出码，工具本身无法证明外部宿主机业务语义。
 
 ## 验证入口
 
-- 文档元数据、相对链接与篇幅预算检查：`managit check`
-- 业务构建、Lint 与单元测试：暂无（仓库尚无业务代码）。
+- 单元与集成测试：`cargo test --offline`
+- 释放构建：`cargo build --release --offline`
+- 文档防漂移检查：`managit check`
+- 个人知识库自检：`engram check --strict` 与 `engram doctor --strict-caps`
 
 ## 下一步建议阅读
 
-- 立项阶段优先：[项目概述](overview.md) 与 [项目路线图](roadmap.md)
-- 跨会话即时续作：主线任务见 [交接文档](../.agent/handoff.md)，特性分支 / 并行 worktree 见 `docs/.agent/handoffs/<branch-or-workpack>.md`
-- 需求与待办入口：[需求总览](../requirements/overview.md)
+- 长期架构地图：[项目概述](overview.md)
+- 核心规格：[Vault Schema](../specs/official/vault-schema.md)、[CLI Protocol](../specs/official/cli-protocol.md)
