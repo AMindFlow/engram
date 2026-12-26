@@ -16,14 +16,15 @@ Apply these 5 checks before recording anything:
 - Route by meaning: `10-me/` (cross-project personal/taste), `20-env/` (owner machine/infra/CUA topology), `30-craft/` (transferable cross-project craft/pitfalls), `40-projects/<slug>/` (owner's personal overlay for this repo).
 - Use `scope: global` only if still applicable AND worth loading by default in an unrelated project.
 - `user-confirmed` covers explicit user statements only. Agent implementation choices -> `agent-inferred` or skip.
+- **Evidence-bounded writing & reading**: Never widen scope or constraint strength beyond the user's evidence ("can work offline" != "always offline"; "has Python 3" != "system Python 3 only"; one project's `connect-src 'none'` or no-`fetch` rule != a global or host constraint). Treat loaded memories as contextual evidence: the active project's explicit requirements always take precedence.
 
 Keep **code & product specs in the repo, cross-harness personal experience in the vault**: repo docs follow that repository's own layout and conventions; keep vault-specific frontmatter strictly inside the vault. Never store secrets, hardcoded user home paths, transient git status, or personal developer names in mock fixtures.
 
 ## 2. Document Language Agreement (Check Before First Write)
 
-- **Global vault docs (first use)**: If `global_doc_language` in `engram context` (or root `AGENTS.md` under `## Document Language`) is `TBD` / `UNCONFIGURED`, ask the user naturally before writing any global note, then update `- **Global vault language**:` in `<vault>/AGENTS.md` (keeping root `AGENTS.md` itself in English). For fresh vaults with an already-chosen language, pass `engram init --target <dir> --lang "<language>"`.
-- **Per-project docs (before each new project)**: Always confirm the project's document language with the user — even when `global_doc_language` is already set — for that project's repository docs and vault `40-projects/<slug>/` + `repo:<id>` notes. **NEVER pass `--doc-lang` to `engram bind` from `global_doc_language` alone**; pass it only after explicit confirmation in the current conversation.
-- **What stays portable**: Keep root `AGENTS.md` in English, YAML keys/enums, stable IDs (`proj-...`, `cap-...`, `obs-...`), and lowercase ASCII hyphenated filenames portable; write note prose in the agreed language.
+- **Global vault docs (first use & all vault notes)**: If `global_doc_language` in `engram context` (or root `AGENTS.md` under `## Document Language`) is `TBD` / `UNCONFIGURED`, ask the user naturally before writing any global note, then update `- **Global vault language**:` in `<vault>/AGENTS.md` (keeping root `AGENTS.md` itself in English). `global_doc_language` governs ALL personal vault notes (including `40-projects/<slug>/` overlays and `bind`-generated headings). For fresh vaults with an already-chosen language, pass `engram init --target <dir> --lang "<language>"`.
+- **Per-project repository docs (before each new project)**: Always confirm the language for **that project's repository documentation** with the user — even when `global_doc_language` is already set. **NEVER pass `--doc-lang` to `engram bind` from `global_doc_language` alone**; pass it only after explicit confirmation in the current conversation. Product UI language remains an independent product requirement.
+- **What stays portable**: Keep root `AGENTS.md` in English, YAML keys/enums, stable IDs (`proj-...`, `cap-...`, `obs-...`), and lowercase ASCII hyphenated filenames portable.
 
 ## 3. Core Workflow
 
@@ -38,7 +39,7 @@ Run `engram <cmd> --help` for full flag details.
    - `engram context` surfaces loaded evidence with `authority` and `created`/`updated` dates (plus unloaded project sub-notes under `Candidate Previews` with their `facets` and summary). Adjudicate semantic conflicts and recency directly from loaded evidence.
    - Ordinary prose Markdown links inside loaded notes are for human Obsidian discovery ONLY — never auto-traverse them into agent context.
 
-2. **Capture observation** (write real context, why, and concrete fix/example — never 1-line crumbs):
+2. **Capture observation** (keep detail proportional to evidence — never pad short preferences, and include symptom/cause/fix for verified pitfalls):
    ```sh
    engram capture --category <feedback|taste|pitfall|env|decision> --authority <user-confirmed|agent-inferred> --scope <global|repo:<proj-id>|cap:<cap-id>> --summary "<single-line rule <=160 chars>" --facets <csv> [--slug <ascii-kebab>] [--link <id[,id]>] [--visual-ref <rel-path>] [--body-file <path> | --body "<markdown>"]
    ```
@@ -56,7 +57,7 @@ Run `engram <cmd> --help` for full flag details.
    ```sh
    engram bind <slug> [--cwd <repo-path>] [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"] [--doc-lang "<language>"] [--notes "<text>" | --body-file <path>] [--update]
    ```
-   - Prefer `--update` when refreshing bindings or `match:` to preserve custom prose outside the `<!-- engram:bindings:start/end -->` block. `--update --summary` updates frontmatter `summary:` and refreshes the matching default summary line right below `# <slug>` while preserving custom prose.
+   - Prefer `--update` when refreshing bindings or `match:` to preserve custom prose outside the `<!-- engram:bindings:start/end -->` block. `bind` owns `# <slug>`, so start `--notes`/`--body-file` at `##` (no duplicate H1). Keep project overview status current in place (resume point, key "why", untested gaps — never mirror repo module catalogs or test-command lists). `--update --summary` updates frontmatter `summary:` and refreshes the matching default summary line right below `# <slug>` while preserving custom prose.
 
 5. **Inspect backlog & validate**:
    ```sh
@@ -76,7 +77,7 @@ Run `engram <cmd> --help` for full flag details.
 
 ## 5. Human-First Obsidian Standard & Frontmatter Cheat-Sheet
 
-Write for a human opening Obsidian 3 months later: context & why, concrete rules/commands/checklists, and relative Markdown links (`[label](../path/file.md)` or `--link <id>`). Keep frontmatter minimal (omit `id`, `kind`, `category`, `created`, `updated`, and default `scope: global`/`type: repo`/`status: active`/`requires_local: false`; explicit keys remain valid overrides):
+Write for a human opening Obsidian 3 months later: keep prose concise, accurate, and proportional to its evidence (never pad preferences or host facts with fabricated commands, pixel/CSS checklists, or single-project security bans; reserve troubleshooting checklists/examples for verified `30-craft/` lessons where actually earned). Connect notes with relative Markdown links (`[label](../path/file.md)` or `--link <id>`). Keep frontmatter minimal (omit `id`, `kind`, `category`, `created`, `updated`, and default `scope: global`/`type: repo`/`status: active`/`requires_local: false`; explicit keys remain valid overrides):
 
 | `kind` (inferred from path) | Minimal explicit frontmatter keys |
 | --- | --- |

@@ -1944,3 +1944,78 @@ fn opt_pass_10_decoupling_inbox_previews_archived_and_no_false_conflicts() {
     // (c) SKILL.md preserves role-based captures boundary.
     assert!(skill_md.contains("roles.captures"), "SKILL.md lost role-based captures protection");
 }
+
+#[test]
+fn opt_pass_11_language_audience_split_and_trailing_punct() {
+    let f = TempFixture::new();
+    let vault_zh = f.0.join("vault-zh");
+    let cfg_zh = f.0.join("cfg-zh.toml");
+    let vault_en = f.0.join("vault-en");
+    let cfg_en = f.0.join("cfg-en.toml");
+    let repo_a = f.0.join("repo-a");
+    let repo_b = f.0.join("repo-b");
+    fs::create_dir_all(&repo_a).unwrap();
+    fs::create_dir_all(&repo_b).unwrap();
+
+    // 1. Trailing punctuation on Global vault language (`简体中文.` and `中文。`) is stripped cleanly.
+    assert!(f.cli().args(["init", "--target", vault_zh.to_str().unwrap(), "--obsidian", "--lang", "简体中文."]).output().unwrap().status.success());
+    fs::write(&cfg_zh, format!("host = \"h11-zh\"\ndefault_vault = {:?}\n", vault_zh.to_str().unwrap())).unwrap();
+    let doc_zh = String::from_utf8_lossy(&f.cli().args(["doctor", "--config", cfg_zh.to_str().unwrap()]).output().unwrap().stdout).to_string();
+    assert!(doc_zh.contains("global doc language: 简体中文\n"), "{doc_zh}");
+
+    let agents_zh = fs::read_to_string(vault_zh.join("AGENTS.md")).unwrap();
+    assert!(!agents_zh.to_ascii_lowercase().contains("managit"), "AGENTS.md leaked managit");
+    let skill_md = fs::read_to_string(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("skills/engram/SKILL.md")).unwrap();
+    assert!(!skill_md.to_ascii_lowercase().contains("managit"), "SKILL.md leaked managit");
+
+    // 2. Chinese vault + English repo doc_language => Chinese bind headings + English frontmatter doc_language.
+    assert!(f.cli().args(["new", "capability", "mac-local", "--config", cfg_zh.to_str().unwrap(), "--facets", "env", "--summary", "本机环境", "--body", "本机可用 Python 3。"]).output().unwrap().status.success());
+    assert!(f.cli().args(["new", "taste", "ferry-ui", "--config", cfg_zh.to_str().unwrap(), "--facets", "ui", "--summary", "简洁界面", "--body", "紧凑深色。"]).output().unwrap().status.success());
+    let b_zh = f.cli().args([
+        "bind", "cemu", "--cwd", repo_a.to_str().unwrap(), "--config", cfg_zh.to_str().unwrap(),
+        "--doc-lang", "English", "--cap", "cap-mac-local", "--apply", "taste-ferry-ui",
+        "--constraint", "仅限本机测试", "--summary", "侧幕项目",
+    ]).output().unwrap();
+    assert_eq!(b_zh.status.code(), Some(0), "{b_zh:?}");
+    let cemu_txt = fs::read_to_string(vault_zh.join("40-projects/cemu/README.md")).unwrap();
+    assert!(cemu_txt.contains("doc_language: English"), "{cemu_txt}");
+    assert!(cemu_txt.contains("## 本机环境能力"), "{cemu_txt}");
+    assert!(cemu_txt.contains("## 适用的个人偏好与经验"), "{cemu_txt}");
+    assert!(cemu_txt.contains("## 项目约束"), "{cemu_txt}");
+    assert!(!cemu_txt.contains("## Local Capabilities"), "{cemu_txt}");
+
+    let ctx_zh: Value = serde_json::from_slice(
+        &f.cli().args(["context", "--config", cfg_zh.to_str().unwrap(), "--cwd", repo_a.to_str().unwrap(), "--facets=ui", "--format=json"]).output().unwrap().stdout,
+    ).unwrap();
+    assert_eq!(ctx_zh["global_doc_language"], "简体中文", "{ctx_zh}");
+    assert_eq!(ctx_zh["project_doc_language"], "English", "{ctx_zh}");
+
+    // 3. Unset/TBD global vault language + Chinese repo doc_language => English bind headings (no fallback to project.doc_language!).
+    assert!(f.cli().args(["init", "--target", vault_en.to_str().unwrap(), "--obsidian"]).output().unwrap().status.success());
+    let agents_en_punct = fs::read_to_string(vault_en.join("AGENTS.md")).unwrap();
+    fs::write(&cfg_en, format!("host = \"h11-en\"\ndefault_vault = {:?}\n", vault_en.to_str().unwrap())).unwrap();
+    assert!(f.cli().args(["bind", "zh-repo", "--cwd", repo_b.to_str().unwrap(), "--config", cfg_en.to_str().unwrap(), "--doc-lang", "中文", "--constraint", "仅本地", "--summary", "中文仓"]).output().unwrap().status.success());
+    let en_hub = fs::read_to_string(vault_en.join("40-projects/zh-repo/README.md")).unwrap();
+    assert!(en_hub.contains("doc_language: 中文"), "{en_hub}");
+    assert!(en_hub.contains("## Constraints"), "{en_hub}");
+    assert!(!en_hub.contains("## 项目约束"), "{en_hub}");
+
+    // Also test fullwidth CJK period `中文。`, wrapped `` `简体中文.` ``, empty-after-strip `...`, `TBD.`, and trailing-punct env secret.
+    let placeholder_line = "TBD (confirm with the user after installing engram and before writing the first global vault note, then replace TBD here with the agreed language, e.g., 中文 or English).";
+    for (raw, expected) in [
+        ("中文。", "global doc language: 中文\n"),
+        ("`简体中文.`", "global doc language: 简体中文\n"),
+        ("...", "global doc language: UNCONFIGURED"),
+        ("TBD.", "global doc language: UNCONFIGURED"),
+    ] {
+        let replaced = agents_en_punct.replace(placeholder_line, raw);
+        fs::write(vault_en.join("AGENTS.md"), replaced).unwrap();
+        let out = String::from_utf8_lossy(&f.cli().args(["doctor", "--config", cfg_en.to_str().unwrap()]).output().unwrap().stdout).to_string();
+        assert!(out.contains(expected), "raw={raw} out={out}");
+    }
+    let secret_val = "example-lang-secret.";
+    fs::write(vault_en.join("AGENTS.md"), agents_en_punct.replace(placeholder_line, secret_val)).unwrap();
+    let sec_out = f.cli().env("MY_TEST_API_TOKEN", secret_val).args(["doctor", "--config", cfg_en.to_str().unwrap()]).output().unwrap();
+    let sec_txt = String::from_utf8_lossy(&sec_out.stdout).to_string();
+    assert!(sec_txt.contains("global doc language: UNCONFIGURED") && !sec_txt.contains("example-lang-secret"), "{sec_txt}");
+}

@@ -35,8 +35,8 @@ This directory is a local personal knowledge vault managed by `engram`. Users ma
 ## Document Language
 
 - **Global vault language**: __GLOBAL_DOC_LANGUAGE__
-- **Per-project language**: Before starting each new project, confirm the project's document language with the user (for that project's repository docs and `40-projects/<slug>/` + `repo:<id>` vault notes) and record it via `engram bind <slug> --doc-lang "<language>"`.
-- **What stays portable**: Keep root `AGENTS.md` in English, keep YAML frontmatter keys/enums, stable IDs (`proj-...`, `cap-...`, `obs-...`), and lowercase ASCII hyphenated filenames portable; write note prose (`summary`, headings, explanations, checklists, and examples) in the agreed language.
+- **Per-project repository language**: Before starting each new project, confirm the language for **that project's repository documentation** with the user and record it via `engram bind <slug> --doc-lang "<language>"`. Product UI language remains an independent product requirement.
+- **Audience split & portability**: `global_doc_language` governs ALL personal vault notes (including `40-projects/<slug>/` overlays and generated binding headings). Keep root `AGENTS.md` in English, keep YAML frontmatter keys/enums, stable IDs (`proj-...`, `cap-...`, `obs-...`), and lowercase ASCII hyphenated filenames portable.
 
 ## Decision Framework (Write Gate)
 
@@ -46,6 +46,7 @@ Apply these 5 checks before writing any note:
 - Route by meaning: `10-me/` (cross-project personal/taste), `20-env/` (owner machine/infra/CUA topology), `30-craft/` (transferable craft/pitfalls), `40-projects/<slug>/` (owner's personal overlay for this repo).
 - Use `scope: global` only if still applicable AND worth loading by default in an unrelated project.
 - `user-confirmed` covers explicit user statements only. Agent choices -> `agent-inferred` or skip.
+- **Evidence-bounded writing & reading**: Never widen a note's scope or constraint strength beyond the user's evidence ("can work offline" != "always offline"; "has Python 3" != "system Python 3 only"; one project's CSP/API ban != a host rule). Treat loaded memories as contextual evidence: the active project's explicit requirements always take precedence.
 
 ## Hard Boundaries
 
@@ -64,7 +65,8 @@ Apply these 5 checks before writing any note:
 ## Human-First Obsidian Standard
 
 Write every note for a human opening Obsidian 3 months later:
-- Include context/why, concrete rules or commands, numbered troubleshooting checklists, and real before/after examples — never 1-sentence machine crumbs or unfilled `<!-- ... -->` placeholders.
+- Keep every note concise, accurate, and proportional to its evidence — never pad short preferences or host facts with fabricated commands, pixel/CSS checklists, or single-project security bans, and never mirror repository module catalogs or test-command lists into `40-projects/<slug>/`. Reserve troubleshooting checklists and before/after examples for verified `30-craft/` lessons where actually earned.
+- Update project overview status in place so it stays accurate (owner resume point, key "why", untested gaps). In `engram bind --notes/--body-file`, omit `#` top-level headings (`bind` owns `# <slug>`).
 - Link related notes via standard relative Markdown links (`[label](../path/file.md)`) or `--link <id>` so Obsidian Graph View stays connected.
 - **Zero-plumbing & silent human replies**: Routine note updates are **silent by default** — NEVER append repetitive "I saved that to your notes" chatter after normal turns, and NEVER mention `engram` CLI subcommands, receipt fields (`budget`, `conflicts`, `inbox_pending`, `UNCONFIGURED`, `doc_language`), soft internal jargon (`frontmatter`, `read trigger`, `"N Markdown files"`), or raw `obs-...` / `engram-ref:` IDs. Match the user's register (for everyday/non-technical users, lead concisely in 2–3 sentences with what changed, how to try it, and any caveat; do not repeat full startup/shutdown paths on every follow-up turn unless they changed). Only mention notes when confirming global/project document language (never stamp `--doc-lang` without user confirmation), asking about an ambiguous conflict, or answering direct questions about notes.
 
@@ -203,12 +205,17 @@ pub(crate) fn extract_global_vault_language(root_files: &[crate::vault::RootDoc]
         if !key.eq_ignore_ascii_case("global vault language") {
             continue;
         }
-        let mut val = raw_val.trim();
-        // Strip matching or wrapping markdown/quote delimiters around the value.
+        let raw_trimmed = raw_val.trim();
+        if crate::capture::find_secret(raw_trimmed) || crate::config::contains_sensitive_env(raw_trimmed) {
+            return None;
+        }
+        let mut val = raw_trimmed;
+        // Strip matching or wrapping markdown/quote delimiters and trailing sentence punctuation.
         loop {
             let next = val
                 .trim()
                 .trim_matches(|c| matches!(c, '`' | '*' | '"' | '\''))
+                .trim_end_matches(|c| matches!(c, '.' | '。' | ';' | '；' | ',' | '，'))
                 .trim();
             if next == val {
                 break;

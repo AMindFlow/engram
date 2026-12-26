@@ -496,7 +496,8 @@ pub(crate) fn run(args: &Args, config: &ResolvedConfig) -> Result<u8> {
 
     let vault = Vault::load(&config.vault_root, &config.vault_config)?;
 
-    let is_zh = is_chinese_lang(doc_language.as_deref());
+    let global_lang = crate::init::extract_global_vault_language(&vault.root_files);
+    let is_zh = is_chinese_lang(global_lang.as_deref());
     let (caps, applies, constraints, body) = if update {
         let (old_meta, old_body) = existing.as_ref().unwrap();
         let caps = merge_unique(&old_meta.requires_cap, &new_caps);
