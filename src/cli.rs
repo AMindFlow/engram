@@ -69,6 +69,10 @@ impl Args {
             }
             if self.command == "new" {
                 println!("Paths: core -> 10-me/CORE.md | taste <slug> -> 10-me/taste-<slug>.md | capability <slug> -> 20-env/<slug>.md | craft <slug> -> 30-craft/<slug>.md");
+            } else if self.command == "bind" {
+                println!("Note: --update --summary refreshes frontmatter summary only (existing custom prose below # <slug> is preserved).");
+            } else if self.command == "doctor" {
+                println!("Note: PROBE_OK reflects only the exit code of the configured probe command.");
             }
             if self.command != "init" { println!("  --vault <PATH_OR_NAME>  --config <PATH>"); }
         }
@@ -206,6 +210,11 @@ impl Args {
         }
         if args.command == "bind" {
             crate::capture::validate_slug(&args.slug)?;
+            if let Some(summary) = args.get("--summary") {
+                if summary.contains(['\n', '\r']) || summary.chars().count() > 160 {
+                    return Err("--summary must be a single line of 1 to 160 characters".into());
+                }
+            }
         }
         if args.command == "new" {
             if !matches!(args.new_kind.as_str(), "core" | "taste" | "capability" | "craft" | "draft" | "brief") {

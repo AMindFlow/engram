@@ -380,6 +380,9 @@ pub(crate) fn run(args: &Args, config: &ResolvedConfig) -> Result<u8> {
         .get("--summary")
         .or_else(|| existing.as_ref().and_then(|(m, _)| m.summary.as_deref()))
         .unwrap_or(&default_summary);
+    if summary.contains(['\n', '\r']) || summary.chars().count() > 160 {
+        return Err("--summary must be a single line of 1 to 160 characters".into());
+    }
     let cwd = args.get("--cwd").unwrap_or(".");
     let detect = kind == "repo" || args.flag("--cwd");
     let checkout = inspect(cwd, detect)?;

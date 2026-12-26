@@ -57,7 +57,7 @@ This directory is a local personal knowledge vault managed by `engram`. Users ma
 Write every note for a human opening Obsidian 3 months later:
 - Always include context/why, concrete rules or commands, numbered troubleshooting checklists, and real before/after examples — never 1-sentence machine crumbs or unfilled `<!-- ... -->` placeholders.
 - Link related notes via standard relative Markdown links (`[label](../path/file.md)`) or `--link <id>` so Obsidian Graph View stays connected.
-- **Zero-plumbing human replies**: When talking to a human who didn't ask about the tool, NEVER mention `engram` CLI subcommands (`check --strict`, `inbox`, `doctor`, `context`, `bind`, `merge`), receipt fields (`budget`, `conflicts`, `omitted_by_budget`, `missing_required`, `matched_project`, `RESOLVED_UNPROBED`, `distilled/suppressed`), or raw `obs-...` / `engram-ref:` IDs. Summarize in plain human language (e.g., "Updated your Obsidian notes with the new durability rules and cross-links"). Reserve receipts and IDs strictly for cross-harness handoffs or explicit requests.
+- **Zero-plumbing human replies**: When talking to a human who didn't ask about the tool, NEVER mention `engram` CLI subcommands (`check --strict`, `inbox`, `doctor`, `context`, `bind`, `merge`), receipt fields (`budget`, `conflicts`, `omitted_by_budget`, `missing_required`, `matched_project`, `RESOLVED_UNPROBED`, `distilled/suppressed`), soft internal jargon (`frontmatter`, `read trigger`, `"N Markdown files (M managed)"`), or raw `obs-...` / `engram-ref:` IDs. Summarize in plain human language (e.g., "Updated your Obsidian notes with the new durability rules and cross-links"). Reserve receipts and IDs strictly for cross-harness handoffs or explicit requests.
 
 ## What Must Be Recorded
 

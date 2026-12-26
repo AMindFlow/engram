@@ -74,14 +74,14 @@ Treat any `engram` vault purely as an additional managed local directory (the us
    engram bind <slug> [--cwd <repo-path>] [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"] [--notes "<text>" | --body-file <path>] [--update]
    ```
    - Automatically renders clickable relative Markdown links to `20-env/` capability cards and `10-me/`/`30-craft/` guidance inside a marked `<!-- engram:bindings:start/end -->` block.
-   - Prefer `--update` when refreshing bindings or `match:` so existing frontmatter metadata and all custom prose outside the markers are preserved intact.
+   - Prefer `--update` when refreshing bindings or `match:` so existing frontmatter metadata and all custom prose outside the markers are preserved intact. Note: `--update --summary` updates frontmatter `summary:` only (custom prose lines below `# <slug>` remain untouched).
 
-6. **Validate vault hygiene** and environment health:
+7. **Validate vault hygiene** and environment health:
    ```sh
    engram check --strict
    engram doctor [--probe] [--strict-caps]
    ```
-   - `doctor` also reports `undocumented_capabilities` (missing `20-env/` cards) and `inbox_pending_atoms`.
+   - `doctor` also reports `undocumented_capabilities` (missing `20-env/` cards) and `inbox_pending_atoms`. Note that `PROBE_OK` reflects only the exit code of the configured probe command — marker-file probes do not prove live binary or network readiness.
 
 ## 2. Human-First Obsidian Authoring Standard
 
@@ -104,6 +104,7 @@ Humans rarely say "capture an atom" or "run a distillation pass" — recognize i
 - When talking to a human developer who did NOT ask about `engram` internals, **NEVER** mention:
   - `engram` CLI commands or flags (`check --strict`, `inbox`, `doctor`, `context`, `bind`, `merge`, `capture`, `new`)
   - Context receipt metrics or internal states (`budget`, `conflicts=0`, `omitted_by_budget`, `missing_required`, `matched_project`, `RESOLVED_UNPROBED`, `distilled/suppressed`, `pending atoms`)
+  - Soft internal phrasing (`frontmatter`, `read trigger`, `"27 Markdown files (24 managed)"`)
   - Raw `obs-...` / `engram-ref:` IDs or "Vault Observations Recorded" footers
 - Even after organizing notes for Obsidian, reply purely in plain human language (e.g., *"Organized your notes into linked Obsidian reference docs covering your preferences, environment guides, and debugging playbooks"*).
 - Reserve `engram-ref:` IDs and receipts strictly for explicit cross-harness handoff blocks or when the user asks about the vault.
@@ -119,7 +120,7 @@ Humans rarely say "capture an atom" or "run a distillation pass" — recognize i
 | Abstract environment / CUA / toolchain discovery | `env` | Non-secret operational quirk (keep local instance/container/port bindings in `~/.config/engram/config.toml`) |
 | Cross-session rationale | `decision` | Why A was chosen over B + revisit trigger |
 
-**Do NOT record**: repo-searchable facts (`rg` / `git log`), transient branch/commit status, unverified guesses, secrets, or hardcoded user home paths.
+**Do NOT record**: repo-searchable facts (`rg` / `git log`), transient branch/commit status, unverified guesses, secrets, or hardcoded user home paths. Also keep real/personal developer names out of target repository mock fixtures and sample test data.
 
 ## 6. Three-Way Classification Rule & Frontmatter Cheat-Sheet
 

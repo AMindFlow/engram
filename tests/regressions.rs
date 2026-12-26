@@ -1348,3 +1348,37 @@ fn opt_pass_5_budget_merge_inbox_target_and_cap_scope_conflicts() {
     let hv: Value = serde_json::from_slice(&huge_ctx.stdout).unwrap();
     assert!(hv["warnings"].to_string().contains("need ~6"), "{hv}");
 }
+
+#[test]
+fn opt_pass_6_bind_summary_validation() {
+    let f = TempFixture::new();
+    let vault = f.0.join("vault");
+    assert!(f.cli().args(["init", "--target"]).arg(&vault).output().unwrap().status.success());
+
+    let too_long = "s".repeat(161);
+    let out_long = f
+        .cli()
+        .args(["bind", "long-sum", "--type", "infra", "--vault", vault.to_str().unwrap(), "--summary", &too_long])
+        .output()
+        .unwrap();
+    assert_eq!(out_long.status.code(), Some(2), "{out_long:?}");
+    assert!(!vault.join("40-projects/long-sum/README.md").exists());
+
+    let out_nl = f
+        .cli()
+        .args(["bind", "nl-sum", "--type", "infra", "--vault", vault.to_str().unwrap(), "--summary", "line1\nline2"])
+        .output()
+        .unwrap();
+    assert_eq!(out_nl.status.code(), Some(2), "{out_nl:?}");
+    assert!(!vault.join("40-projects/nl-sum/README.md").exists());
+
+    let exact_160 = "a".repeat(160);
+    let out_ok = f
+        .cli()
+        .args(["bind", "ok-sum", "--type", "infra", "--vault", vault.to_str().unwrap(), "--summary", &exact_160])
+        .output()
+        .unwrap();
+    assert_eq!(out_ok.status.code(), Some(0), "{out_ok:?}");
+    let chk = f.cli().args(["check", "--strict", "--vault", vault.to_str().unwrap()]).output().unwrap();
+    assert_eq!(chk.status.code(), Some(0), "{chk:?}");
+}
