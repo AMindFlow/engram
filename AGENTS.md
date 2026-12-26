@@ -9,7 +9,7 @@ Autonomously decide how to fulfill authorized requirements; never redefine requi
 - **User Identity**: `Master Bee`
 - **Documentation Language**: Root `AGENTS.md` stays in English. All other project-owned documentation follows `中文` (matched to the user's language unless explicitly overridden; preserve code, identifiers, commands, quoted text, and externally required formats in their original language).
 - **PR Review Method**: `@codex review (fallback: codex cli /review, independent subagent, or external agent)` (full fallback ladder in [git.md](docs/workflow/git.md)).
-- **Merge Policy**: `auto (Merge Queue if enabled, fallback: update-branch + verified PR merge)` (two-stage Pre-push / Pre-merge gates and capability fallback ladder in [git.md](docs/workflow/git.md)).
+- **Merge Policy**: `pr-update-and-merge` (two-stage Pre-push / Pre-merge gates and capability fallback ladder in [git.md](docs/workflow/git.md)).
 - **Interaction Habits**: Treat questions, discussion, analysis, and planning as read-only until execution is authorized. Never guess human-owned project identity, tech stack, or unconfirmed requirements. Keep [roadmap.md](docs/project/roadmap.md) in its template state until the user provides a sufficiently complete vision and requirements — never auto-invent vague phases; once vision and requirements are concrete, collaborate with the user to design and confirm phased milestones before decomposing feature specs.
 
 ## Documentation Entry & Progressive Disclosure

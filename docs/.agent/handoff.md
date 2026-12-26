@@ -23,7 +23,7 @@ read_when:
   - 已完成 `engram` 治理骨架初始化，包含多代理入口、项目文档基线、SDD 与 GitHub Flow 工作流、11 份代理规范及 `managit check` 文档防漂移门禁。
 - **已确认决策**：
   - 根 [AGENTS.md](../../AGENTS.md) 保持英文，项目自有文档默认使用 `中文`。
-  - 采用 GitHub Flow（默认分支 `main`）；PR 审阅方式配置为 `@codex review (fallback: codex cli /review, independent subagent, or external agent)`；合入策略配置为 `auto (Merge Queue if enabled, fallback: update-branch + verified PR merge)`。
+  - 采用 GitHub Flow（默认分支 `main`）；PR 审阅方式配置为 `@codex review (fallback: codex cli /review, independent subagent, or external agent)`；合入策略配置为 `pr-update-and-merge`。
 - **下一步直接动作**：
   - 在用户给出较完整的愿景与需求前，保持 [项目路线图](../project/roadmap.md) 为模板状态（不自动划分模糊 Phase）；待愿景与需求清晰后再共同拆解阶段进度表。
   - 若技术栈尚为 `TBD`，与用户确认技术栈后同步更新 [AGENTS.md](../../AGENTS.md) 与 [项目概述](../project/overview.md)。
