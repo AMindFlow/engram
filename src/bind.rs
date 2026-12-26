@@ -1,12 +1,216 @@
 use crate::{
-    capture::{date, list, validate_slug, validate_text, write_doc},
+    capture::{
+        date, encode_md_destination, escape_md_label, list, validate_slug, validate_text,
+        validate_text_field, write_doc,
+    },
     cli::Args,
-    config::ResolvedConfig,
+    config::{expand_path_vars, ResolvedConfig},
     frontmatter::{parse, quote_yaml_scalar, DocMeta},
     project_match::{inspect, portable},
+    vault::{rel_markdown_path, Vault},
     Result,
 };
 use std::{fs, path::Path, time::SystemTime};
+
+const BINDINGS_START: &str = "<!-- engram:bindings:start -->";
+const BINDINGS_END: &str = "<!-- engram:bindings:end -->";
+
+fn detect_fence_open(line: &str) -> Option<(char, usize)> {
+    let trimmed = line.trim_start_matches(' ');
+    if line.len() - trimmed.len() > 3 {
+        return None;
+    }
+    let first = trimmed.chars().next()?;
+    if first != '`' && first != '~' {
+        return None;
+    }
+    let run = trimmed.chars().take_while(|&c| c == first).count();
+    if run < 3 {
+        return None;
+    }
+    if first == '`' && trimmed[run..].contains('`') {
+        return None;
+    }
+    Some((first, run))
+}
+
+fn find_standalone_marker_pair(lines: &[&str]) -> Result<Option<(usize, usize)>> {
+    let mut fence: Option<(char, usize)> = None;
+    let mut starts = Vec::new();
+    let mut ends = Vec::new();
+    for (idx, line) in lines.iter().enumerate() {
+        if let Some((fc, flen)) = fence {
+            let trimmed = line.trim_start_matches(' ');
+            if line.len() - trimmed.len() <= 3 {
+                let run = trimmed.chars().take_while(|&c| c == fc).count();
+                if run >= flen && trimmed[run..].trim().is_empty() {
+                    fence = None;
+                }
+            }
+            continue;
+        }
+        if let Some(open) = detect_fence_open(line) {
+            fence = Some(open);
+            continue;
+        }
+        let trimmed = line.trim();
+        if trimmed == BINDINGS_START {
+            starts.push(idx);
+        } else if trimmed == BINDINGS_END {
+            ends.push(idx);
+        }
+    }
+    match (starts.len(), ends.len()) {
+        (0, 0) => Ok(None),
+        (1, 1) if starts[0] < ends[0] => Ok(Some((starts[0], ends[0]))),
+        _ => Err(
+            "malformed or ambiguous engram bindings markers (expected at most one ordered standalone start/end pair outside code fences); fix manually before running --update"
+                .into(),
+        ),
+    }
+}
+
+fn render_bindings_block(
+    vault: &Vault,
+    from_rel: &str,
+    caps: &[String],
+    applies: &[String],
+    constraints: &[String],
+) -> Result<String> {
+    if caps.is_empty() && applies.is_empty() && constraints.is_empty() {
+        return Ok(String::new());
+    }
+    let mut parts = vec![BINDINGS_START.to_string()];
+    if !caps.is_empty() {
+        parts.push("## Local Capabilities".to_string());
+        for cap_id in caps {
+            if let Some(doc) = vault.find_unique(cap_id).filter(|d| d.active()) {
+                let rel = encode_md_destination(&rel_markdown_path(from_rel, &doc.rel_path));
+                let label = escape_md_label(cap_id);
+                let summary = doc.meta.summary.as_deref().unwrap_or("");
+                if !summary.is_empty() {
+                    validate_text_field(&format!("summary of linked doc '{cap_id}'"), summary)?;
+                    parts.push(format!("- [{label}]({rel}) — {summary}"));
+                } else {
+                    parts.push(format!("- [{label}]({rel})"));
+                }
+            } else {
+                let bare = cap_id.strip_prefix("cap-").unwrap_or(cap_id);
+                parts.push(format!(
+                    "- `{cap_id}` _(no 20-env card yet — scaffold with `engram new capability {bare}`)_"
+                ));
+            }
+        }
+        parts.push(String::new());
+    }
+    if !applies.is_empty() {
+        parts.push("## Applied Taste & Craft".to_string());
+        for app_id in applies {
+            if let Some(doc) = vault.find_unique(app_id).filter(|d| d.active()) {
+                let rel = encode_md_destination(&rel_markdown_path(from_rel, &doc.rel_path));
+                let label = escape_md_label(app_id);
+                let summary = doc.meta.summary.as_deref().unwrap_or("");
+                if !summary.is_empty() {
+                    validate_text_field(&format!("summary of linked doc '{app_id}'"), summary)?;
+                    parts.push(format!("- [{label}]({rel}) — {summary}"));
+                } else {
+                    parts.push(format!("- [{label}]({rel})"));
+                }
+            } else {
+                parts.push(format!("- `{app_id}` _(not found in vault)_"));
+            }
+        }
+        parts.push(String::new());
+    }
+    if !constraints.is_empty() {
+        parts.push("## Constraints".to_string());
+        for c in constraints {
+            parts.push(format!("- {c}"));
+        }
+        parts.push(String::new());
+    }
+    parts.push(BINDINGS_END.to_string());
+    Ok(parts.join("\n"))
+}
+
+fn append_notes_section(body: &mut String, notes: &str) {
+    let trimmed = notes.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    if body.contains("\n## Notes\n") || body.starts_with("## Notes\n") || body.trim_end().ends_with("## Notes") {
+        if !body.ends_with('\n') {
+            body.push('\n');
+        }
+        body.push_str(&format!("\n{trimmed}\n"));
+    } else {
+        if !body.ends_with('\n') {
+            body.push('\n');
+        }
+        body.push_str(&format!("\n## Notes\n{trimmed}\n"));
+    }
+}
+
+fn build_hub_body(slug: &str, summary: &str, block: &str, notes: Option<&str>) -> String {
+    let mut s = format!("\n# {slug}\n\n{summary}\n");
+    if !block.is_empty() {
+        s.push('\n');
+        s.push_str(block);
+        s.push('\n');
+    }
+    if let Some(n) = notes {
+        if !n.trim().is_empty() {
+            s.push_str(&format!("\n## Notes\n{}\n", n.trim()));
+        }
+    }
+    s
+}
+
+fn update_body_preserving_prose(
+    slug: &str,
+    summary: &str,
+    old_body: &str,
+    block: &str,
+    notes: Option<&str>,
+) -> Result<String> {
+    let default_heading = format!("# {slug}");
+    if old_body.trim().is_empty() || old_body.trim() == default_heading {
+        return Ok(build_hub_body(slug, summary, block, notes));
+    }
+    let trimmed = old_body.trim_end();
+    let lines: Vec<&str> = trimmed.split('\n').collect();
+    let mut out = if let Some((start_line, end_line)) = find_standalone_marker_pair(&lines)? {
+        let before = lines[..start_line].join("\n");
+        let after = lines[end_line + 1..].join("\n");
+        let before_t = before.trim_end();
+        let after_t = after.trim_start_matches('\n');
+        let mut merged = String::new();
+        if !before_t.is_empty() {
+            merged.push_str(before_t);
+            merged.push_str("\n\n");
+        }
+        if !block.is_empty() {
+            merged.push_str(block);
+        }
+        if !after_t.is_empty() {
+            if !merged.is_empty() && !merged.ends_with("\n\n") {
+                merged.push_str("\n\n");
+            }
+            merged.push_str(after_t);
+        }
+        format!("\n{}\n", merged.trim_matches('\n'))
+    } else {
+        let mut s = format!("\n{}\n", trimmed.trim_start_matches('\n'));
+        if !block.is_empty() {
+            s.push_str(&format!("\n{block}\n"));
+        }
+        s
+    };
+    if let Some(n) = notes {
+        append_notes_section(&mut out, n);
+    }
+    Ok(out)
+}
 
 fn merge_unique(existing: &[String], additions: &[String]) -> Vec<String> {
     let mut out = existing.to_vec();
@@ -196,24 +400,28 @@ pub(crate) fn run(args: &Args, config: &ResolvedConfig) -> Result<u8> {
     let new_caps = args.csv("--cap");
     let new_applies = args.csv("--apply");
     let new_constraints = args.values("--constraint");
+    let notes = match args.get("--body-file") {
+        Some(path) => {
+            let expanded = expand_path_vars(path);
+            Some(fs::read_to_string(&expanded).map_err(|e| format!("body file '{expanded}': {e}"))?)
+        }
+        None => args.get("--notes").map(str::to_string),
+    };
+    if let Some(ref n) = notes {
+        validate_text_field(if args.flag("--body-file") { "--body-file" } else { "--notes" }, n)?;
+    }
+
+    let vault = Vault::load(&config.vault_root, &config.vault_config)?;
+    let rel_str = rel.to_string_lossy().replace('\\', "/");
 
     let (caps, applies, constraints, body) = if update {
         let (old_meta, old_body) = existing.as_ref().unwrap();
-        (
-            merge_unique(&old_meta.requires_cap, &new_caps),
-            merge_unique(&old_meta.applies, &new_applies),
-            merge_unique(&old_meta.constraints, new_constraints),
-            if old_body.trim().is_empty() {
-                format!("\n# {}\n", args.slug)
-            } else {
-                let trimmed = old_body.trim_end();
-                if old_body.starts_with('\n') {
-                    format!("{trimmed}\n")
-                } else {
-                    format!("\n{trimmed}\n")
-                }
-            },
-        )
+        let caps = merge_unique(&old_meta.requires_cap, &new_caps);
+        let applies = merge_unique(&old_meta.applies, &new_applies);
+        let constraints = merge_unique(&old_meta.constraints, new_constraints);
+        let block = render_bindings_block(&vault, &rel_str, &caps, &applies, &constraints)?;
+        let body = update_body_preserving_prose(&args.slug, summary, old_body, &block, notes.as_deref())?;
+        (caps, applies, constraints, body)
     } else {
         if force {
             if let Some((ref old_meta, ref old_body)) = existing {
@@ -230,12 +438,9 @@ pub(crate) fn run(args: &Args, config: &ResolvedConfig) -> Result<u8> {
                 }
             }
         }
-        (
-            new_caps,
-            new_applies,
-            new_constraints.to_vec(),
-            format!("\n# {}\n", args.slug),
-        )
+        let block = render_bindings_block(&vault, &rel_str, &new_caps, &new_applies, new_constraints)?;
+        let body = build_hub_body(&args.slug, summary, &block, notes.as_deref());
+        (new_caps, new_applies, new_constraints.to_vec(), body)
     };
 
     for value in rules

@@ -88,6 +88,150 @@ fn facets_overlap(doc_facets: &[String], active_facets: &[String]) -> bool {
         .any(|df| active_facets.iter().any(|af| af.eq_ignore_ascii_case(df)))
 }
 
+fn is_cjk_char(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}'
+    )
+}
+
+fn subject_tokens(summary: &str) -> BTreeSet<String> {
+    const STOP: &[&str] = &[
+        "with", "from", "that", "this", "when", "must", "never", "avoid", "prefer", "always",
+        "keep", "make", "into", "over", "only", "than", "then", "also", "using", "used",
+        "should", "instead", "before", "after", "check", "checks", "code", "file", "files",
+        "note", "rule", "rules", "text", "data", "user", "allow", "enable", "disable", "reject",
+        "discard", "remove", "retain", "skip", "omit", "forbid", "drop", "without", "include",
+    ];
+    let mut out = BTreeSet::new();
+    let mut ascii_cur = String::new();
+    let mut cjk_cur = Vec::<char>::new();
+
+    let flush_ascii = |tok: &mut String, out: &mut BTreeSet<String>| {
+        if tok.is_empty() {
+            return;
+        }
+        let lower = tok.to_ascii_lowercase();
+        let is_short_ident = tok.len() >= 2
+            && (tok.bytes().any(|b| b.is_ascii_uppercase())
+                || tok.bytes().any(|b| b.is_ascii_digit()));
+        if (lower.len() >= 4 || is_short_ident) && !STOP.contains(&lower.as_str()) {
+            out.insert(lower);
+        }
+        tok.clear();
+    };
+    let flush_cjk = |chars: &mut Vec<char>, out: &mut BTreeSet<String>| {
+        if chars.is_empty() {
+            return;
+        }
+        let full: String = chars.iter().collect();
+        let cleaned = full
+            .replace("不允许", "")
+            .replace("不使用", "")
+            .replace("允许", "")
+            .replace("禁止", "")
+            .replace("禁用", "")
+            .replace("不要", "")
+            .replace("避免", "")
+            .replace("拒绝", "")
+            .replace("启用", "")
+            .replace("必须", "")
+            .replace("使用", "")
+            .replace("保留", "")
+            .replace("开启", "")
+            .replace("关闭", "");
+        let rem: Vec<char> = cleaned.chars().collect();
+        if rem.len() == 1 {
+            out.insert(rem[0].to_string());
+        } else {
+            for w in rem.windows(2) {
+                out.insert(w.iter().collect());
+            }
+        }
+        chars.clear();
+    };
+
+    for ch in summary.chars() {
+        if ch.is_ascii_alphanumeric() {
+            flush_cjk(&mut cjk_cur, &mut out);
+            ascii_cur.push(ch);
+        } else if is_cjk_char(ch) {
+            flush_ascii(&mut ascii_cur, &mut out);
+            cjk_cur.push(ch);
+        } else {
+            flush_ascii(&mut ascii_cur, &mut out);
+            flush_cjk(&mut cjk_cur, &mut out);
+        }
+    }
+    flush_ascii(&mut ascii_cur, &mut out);
+    flush_cjk(&mut cjk_cur, &mut out);
+    out
+}
+
+fn polarity_flags(summary: &str) -> (bool, bool) {
+    const NEG: &[&str] = &[
+        "never", "avoid", "no", "not", "drop", "ban", "banning", "reject", "disable", "without",
+        "forbid", "discard", "remove", "skip", "omit",
+    ];
+    const POS: &[&str] = &[
+        "allow", "use", "enable", "prefer", "require", "keep", "always", "include", "retain",
+        "add",
+    ];
+    const CJK_NEG: &[&str] = &["禁止", "禁用", "不要", "避免", "拒绝", "不允许", "不使用", "关闭"];
+    const CJK_POS: &[&str] = &["允许", "启用", "必须", "使用", "保留", "开启", "默认"];
+
+    let mut has_neg = CJK_NEG.iter().any(|p| summary.contains(p));
+    let mut has_pos = CJK_POS.iter().any(|p| summary.contains(p));
+    let mut cur = String::new();
+    let mut flush = |tok: &str| {
+        if NEG.contains(&tok) {
+            has_neg = true;
+        }
+        if POS.contains(&tok) {
+            has_pos = true;
+        }
+    };
+    for ch in summary.chars() {
+        if ch.is_ascii_alphanumeric() {
+            cur.push(ch.to_ascii_lowercase());
+        } else if !cur.is_empty() {
+            flush(&cur);
+            cur.clear();
+        }
+    }
+    if !cur.is_empty() {
+        flush(&cur);
+    }
+    (has_neg, has_pos)
+}
+
+fn is_likely_conflict(da: &VaultDoc, db: &VaultDoc) -> bool {
+    // Always flag explicit authority tension (user-confirmed vs agent-inferred).
+    if da.meta.authority != db.meta.authority {
+        return true;
+    }
+    let sa = da.meta.summary.as_deref().unwrap_or("");
+    let sb = db.meta.summary.as_deref().unwrap_or("");
+    let ta = subject_tokens(sa);
+    let tb = subject_tokens(sb);
+    let shared = ta.intersection(&tb).count();
+    let union = ta.union(&tb).count();
+    let jaccard = if union > 0 {
+        shared as f64 / union as f64
+    } else {
+        0.0
+    };
+    let (neg_a, pos_a) = polarity_flags(sa);
+    let (neg_b, pos_b) = polarity_flags(sb);
+    let opposing = (neg_a && pos_b) || (pos_a && neg_b);
+
+    if da.meta.scope.as_deref() == Some("global") {
+        shared >= 3 || (shared >= 1 && opposing) || (shared >= 2 && jaccard >= 0.25)
+    } else {
+        shared >= 2 || (shared >= 1 && opposing)
+    }
+}
+
 fn doc_is_active(doc: &VaultDoc, vault: &Vault) -> bool {
     if !doc.active() {
         return false;
@@ -491,6 +635,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
     // 6. Active non-suppressed atoms matching scope + facets.
     let mut candidate_atoms: Vec<usize> = Vec::new();
     let mut suppressed_records: Vec<SuppressedRecord> = Vec::new();
+    let mut missing_cap_docs: BTreeSet<String> = BTreeSet::new();
     for (idx, doc) in vault.docs.iter().enumerate() {
         if doc.meta.kind.as_deref() != Some("atom") || doc.frontmatter_error.is_some() {
             continue;
@@ -504,13 +649,18 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         let is_cap_match = bound_caps
             .iter()
             .any(|cid| scope == &format!("cap:{cid}"));
+        let is_local_cap_match = matched_project_id.is_none()
+            && cfg
+                .capabilities
+                .keys()
+                .any(|cid| scope == &format!("cap:{cid}"));
         let is_global = scope == "global";
-        if !(is_repo_match || is_cap_match || is_global) {
+        if !(is_repo_match || is_cap_match || is_local_cap_match || is_global) {
             continue;
         }
         let facet_match = if active_facets.is_empty() {
             true
-        } else if is_repo_match || is_cap_match {
+        } else if is_repo_match || is_cap_match || is_local_cap_match {
             doc.meta.facets.is_empty() || facets_overlap(&doc.meta.facets, &active_facets)
         } else {
             facets_overlap(&doc.meta.facets, &active_facets)
@@ -540,7 +690,22 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
             });
             continue;
         }
+        if let Some(cap_id) = scope.strip_prefix("cap:") {
+            let has_doc = vault.find_unique(cap_id).is_some_and(|d| {
+                d.active()
+                    && d.kind() == "capability"
+                    && !d.meta.id.as_deref().is_some_and(|id| vault.is_suppressed(id))
+            });
+            if !has_doc {
+                missing_cap_docs.insert(cap_id.to_string());
+            }
+        }
         candidate_atoms.push(idx);
+    }
+    for cap_id in missing_cap_docs {
+        warnings.push(format!(
+            "capability '{cap_id}' referenced by active atom(s) has no 20-env card yet"
+        ));
     }
     let suppressed_count = suppressed_records.len();
 
@@ -578,7 +743,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
                         .facets
                         .iter()
                         .any(|fa| db.meta.facets.iter().any(|fb| fa.eq_ignore_ascii_case(fb)));
-                if overlap {
+                if overlap && is_likely_conflict(da, db) {
                     if conflicts.len() < MAX_CONFLICTS {
                         let ida = da.meta.id.as_deref().unwrap_or(&da.rel_path);
                         let idb = db.meta.id.as_deref().unwrap_or(&db.rel_path);

@@ -346,7 +346,7 @@ fn opt_pass_1_context_summary_visual_info_new_and_portable_cap() {
     fs::create_dir_all(&repo).unwrap();
     assert!(f.cli().args(["init", "--target"]).arg(&vault).output().unwrap().status.success());
 
-    // Build all 6 scaffold kinds via `engram new` and confirm check --strict passes.
+    // Build all 6 scaffold kinds via `engram new`: empty scaffolds MUST warn under `check --strict`.
     for args in [
         &["new", "core", "core", "--summary", "Core rules"][..],
         &["new", "taste", "ui", "--facets", "ui,review", "--summary", "UI taste"],
@@ -359,10 +359,25 @@ fn opt_pass_1_context_summary_visual_info_new_and_portable_cap() {
         let out = f.cli().args(args).args(["--vault", vault.to_str().unwrap()]).output().unwrap();
         assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
     }
-    let chk = f.cli().args(["check", "--strict", "--vault", vault.to_str().unwrap()]).output().unwrap();
-    assert_eq!(chk.status.code(), Some(0), "{chk:?}");
+    let chk_hollow = f.cli().args(["check", "--strict", "--vault", vault.to_str().unwrap()]).output().unwrap();
+    assert_eq!(chk_hollow.status.code(), Some(1), "{chk_hollow:?}");
+    assert!(String::from_utf8_lossy(&chk_hollow.stdout).contains("hollow curated note"), "{chk_hollow:?}");
     let craft = fs::read_to_string(vault.join("30-craft/debug-io.md")).unwrap();
     assert!(craft.contains("## Diagnostic Path") && craft.contains("## Verified Fix"), "{craft}");
+
+    // Populating curated docs via `--force --body` clears all hollow warnings cleanly.
+    for args in [
+        &["new", "core", "core", "--force", "--summary", "Core rules", "--body", "Lead with conclusions and verify runtime behavior."][..],
+        &["new", "taste", "ui", "--force", "--facets", "ui,review", "--summary", "UI taste", "--body", "Keep borders hairline (1px) with zero heavy shadows."],
+        &["new", "capability", "local-box", "--force", "--requires-local", "--summary", "Local box", "--body", "Host-specific target configured outside the synced vault."],
+        &["new", "capability", "portable-lint", "--force", "--summary", "Portable linter", "--body", "Shared lint conventions needing no host binding."],
+        &["new", "craft", "debug-io", "--force", "--facets", "rust,debug", "--summary", "IO debugging", "--body", "1. Check permissions\n2. Check disk space\n3. Verify atomic rename."],
+    ] {
+        let out = f.cli().args(args).args(["--vault", vault.to_str().unwrap()]).output().unwrap();
+        assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
+    }
+    let chk = f.cli().args(["check", "--strict", "--vault", vault.to_str().unwrap()]).output().unwrap();
+    assert_eq!(chk.status.code(), Some(0), "{chk:?}");
 
     // Minimal valid 1x1 PNG vs 64x64 PNG header inspection.
     let make_png = |w: u32, h: u32| {
@@ -914,4 +929,278 @@ fn opt_pass_3_project_flag_bind_update_check_placeholder_and_doctor_portable() {
     assert_eq!(pd.status.code(), Some(0), "{pd:?}");
     let pdv: Value = serde_json::from_slice(&pd.stdout).unwrap();
     assert_eq!(pdv["matched_project"], "proj-proj-demo");
+}
+
+#[test]
+fn opt_pass_4_readable_slugs_links_conflicts_inbox_and_hollow_checks() {
+    let f = TempFixture::new();
+    let vault = f.0.join("vault");
+    let repo = f.0.join("app");
+    let cfg = f.0.join("cfg.toml");
+    fs::create_dir_all(&repo).unwrap();
+    assert!(f.cli().args(["init", "--target"]).arg(&vault).output().unwrap().status.success());
+    fs::write(
+        &cfg,
+        format!(
+            "host = \"dev-mac\"\ndefault_vault = {:?}\n[capabilities.cap-podman]\nprobe = \"echo ok\"\n[capabilities.cap-missing-card]\nprobe = \"echo ok\"\n",
+            vault.to_str().unwrap()
+        ),
+    )
+    .unwrap();
+
+    // 1. Disjoint global user-confirmed taste atoms (real Round 4 summaries) MUST yield 0 conflicts!
+    let mut taste_ids = Vec::new();
+    for (sum, body) in [
+        (
+            "Prefer flat muted editorial slate palettes with no shadows or neon hues; keep all text pairs >=4.5:1 WCAG AA contrast",
+            "Avoid warm cream palettes, neon accents, and heavy shadows. Verify contrast ratios >= 4.5:1.",
+        ),
+        (
+            "Pair status indicators with text labels/symbols ([MATCH]/[DRIFT]/[MISSING]); keep drift deltas neutral and set tabular-nums on .num",
+            "Positive drift is still drift, not good. Never rely on red/green hue alone.",
+        ),
+        (
+            "Use BigInt scaled decimals for monetary/ledger arithmetic; never use IEEE-754 floats (parseFloat/Number)",
+            "Financial calculations must represent amounts using scaled BigInt minor units.",
+        ),
+    ] {
+        let out = f
+            .cli()
+            .args([
+                "capture", "--config", cfg.to_str().unwrap(),
+                "--category=taste", "--authority=user-confirmed", "--scope=global",
+                "--facets=ui,review,code", "--summary", sum, "--body", body,
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let id = stdout.lines().find_map(|l| l.strip_prefix("engram-ref: ")).unwrap().trim().to_string();
+        let path = stdout.lines().find_map(|l| l.strip_prefix("path: ")).unwrap().trim().to_string();
+        // Auto-slugified human-readable filename!
+        assert!(path.contains("-taste-") && !path.contains("/obs-"), "expected readable filename: {path}");
+        taste_ids.push(id);
+    }
+
+    // Pure CJK summary without --slug falls back cleanly to YYYY-MM-DD-pitfall-6char.md and warns on brief body.
+    let cjk = f
+        .cli()
+        .args([
+            "capture", "--config", cfg.to_str().unwrap(),
+            "--category=pitfall", "--authority=user-confirmed", "--scope=cap:cap-podman",
+            "--facets=code,verify", "--summary", "容器挂载权限报错", "--body", "短",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(cjk.status.code(), Some(0), "{cjk:?}");
+    let cjk_err = String::from_utf8_lossy(&cjk.stderr);
+    assert!(cjk_err.contains("brief or empty body"), "{cjk_err}");
+    let cjk_out = String::from_utf8_lossy(&cjk.stdout);
+    let cjk_path = cjk_out.lines().find_map(|l| l.strip_prefix("path: ")).unwrap().trim();
+    assert!(cjk_path.contains("-pitfall-") && !cjk_path.contains("--"), "{cjk_path}");
+
+    // Unbound context: MUST load cap:cap-podman atom, warn on missing 20-env card, and emit 0 false conflicts!
+    let ctx = f
+        .cli()
+        .args(["context", "--config", cfg.to_str().unwrap(), "--cwd", repo.to_str().unwrap(), "--facets=ui,code,verify", "--format=json"])
+        .output()
+        .unwrap();
+    assert_eq!(ctx.status.code(), Some(0), "{ctx:?}");
+    let cv: Value = serde_json::from_slice(&ctx.stdout).unwrap();
+    assert_eq!(cv["conflicts"].as_array().unwrap().len(), 0, "false positive conflicts: {cv}");
+    let cjk_id = cjk_out.lines().find_map(|l| l.strip_prefix("engram-ref: ")).unwrap().trim();
+    assert!(cv["loaded_ids"].to_string().contains(cjk_id), "unbound cap:* atom invisible: {cv}");
+    assert!(cv["warnings"].to_string().contains("cap-podman"), "missing 20-env card warning expected: {cv}");
+
+    // Doctor reports undocumented_capabilities + inbox_pending_atoms.
+    let doc = f.cli().args(["doctor", "--config", cfg.to_str().unwrap(), "--format=json"]).output().unwrap();
+    assert_eq!(doc.status.code(), Some(0), "{doc:?}");
+    let dv: Value = serde_json::from_slice(&doc.stdout).unwrap();
+    assert_eq!(dv["inbox_pending_atoms"], 4, "{dv}");
+    assert!(dv["undocumented_capabilities"].to_string().contains("cap-podman"), "{dv}");
+    assert!(dv["undocumented_capabilities"].to_string().contains("cap-missing-card"), "{dv}");
+
+    // Inbox marks (global, taste) READY_TO_DISTILL (3 atoms!).
+    let ib = f.cli().args(["inbox", "--config", cfg.to_str().unwrap(), "--format=json"]).output().unwrap();
+    assert_eq!(ib.status.code(), Some(0), "{ib:?}");
+    let iv: Value = serde_json::from_slice(&ib.stdout).unwrap();
+    assert_eq!(iv["inbox_pending_atoms"], 4);
+    let taste_group = iv["groups"].as_array().unwrap().iter().find(|g| g["scope"] == "global" && g["category"] == "taste").unwrap();
+    assert_eq!(taste_group["ready_to_distill"], true, "{taste_group}");
+
+    // `engram new` creates complete curated docs with --incorporates, --link, and --body.
+    let cap_new = f
+        .cli()
+        .args([
+            "new", "capability", "podman", "--requires-local",
+            "--config", cfg.to_str().unwrap(),
+            "--facets", "code,verify",
+            "--summary", "Rootless Podman SELinux volume contract",
+            "--body", "## Operational Notes\nUse rootless socket with `:Z` on bind mounts.\n",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(cap_new.status.code(), Some(0), "{cap_new:?}");
+
+    let missing_link = f
+        .cli()
+        .args([
+            "capture", "--config", cfg.to_str().unwrap(),
+            "--category=taste", "--authority=user-confirmed", "--scope=global",
+            "--summary", "Missing link test", "--link", "does-not-exist",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(missing_link.status.code(), Some(1), "{missing_link:?}");
+
+    let linked_atom = f
+        .cli()
+        .args([
+            "capture", "--config", cfg.to_str().unwrap(),
+            "--category=env", "--authority=user-confirmed", "--scope=cap:cap-podman",
+            "--summary", "Append :Z on Podman bind mounts",
+            "--body", "Under SELinux enforcing, missing :Z returns EACCES during container file reads.",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(linked_atom.status.code(), Some(0), "{linked_atom:?}");
+    let la_path = String::from_utf8_lossy(&linked_atom.stdout).lines().find_map(|l| l.strip_prefix("path: ")).unwrap().trim().to_string();
+    let la_txt = fs::read_to_string(vault.join(&la_path)).unwrap();
+    assert!(la_txt.contains("## Related") && la_txt.contains("[cap-podman](../../20-env/podman.md)"), "{la_txt}");
+
+    let inc_csv = taste_ids.join(",");
+    let taste_new = f
+        .cli()
+        .args([
+            "new", "taste", "fintech-ui",
+            "--config", cfg.to_str().unwrap(),
+            "--facets", "ui,review,code",
+            "--incorporates", &inc_csv,
+            "--link", "cap-podman",
+            "--summary", "Editorial slate, AA contrast, non-color status, and exact decimals",
+            "--body", "## Principles\n- Flat muted slate palette\n- Exact BigInt arithmetic\n",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(taste_new.status.code(), Some(0), "{taste_new:?}");
+    let t_md = fs::read_to_string(vault.join("10-me/taste-fintech-ui.md")).unwrap();
+    assert!(t_md.contains("[cap-podman](../20-env/podman.md)"), "{t_md}");
+
+    // `engram bind` creates marked bindings block with relative Markdown links; `--update` preserves prose!
+    let bound = f
+        .cli()
+        .args([
+            "bind", "demo-app", "--cwd", repo.to_str().unwrap(),
+            "--config", cfg.to_str().unwrap(),
+            "--cap", "cap-podman", "--apply", "taste-fintech-ui",
+            "--constraint", "Zero floating-point math",
+            "--notes", "Initial architecture prose preserved across updates.",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(bound.status.code(), Some(0), "{bound:?}");
+    let readme = fs::read_to_string(vault.join("40-projects/demo-app/README.md")).unwrap();
+    assert!(readme.contains("<!-- engram:bindings:start -->") && readme.contains("[cap-podman](../../20-env/podman.md)") && readme.contains("[taste-fintech-ui](../../10-me/taste-fintech-ui.md)"), "{readme}");
+
+    let updated = f
+        .cli()
+        .args([
+            "bind", "demo-app", "--update", "--cwd", repo.to_str().unwrap(),
+            "--config", cfg.to_str().unwrap(),
+            "--cap", "cap-missing-card", "--notes", "Second note appended cleanly.",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(updated.status.code(), Some(0), "{updated:?}");
+    let readme2 = fs::read_to_string(vault.join("40-projects/demo-app/README.md")).unwrap();
+    assert!(readme2.contains("Initial architecture prose preserved across updates.") && readme2.contains("Second note appended cleanly."), "{readme2}");
+    assert!(readme2.contains("no 20-env card yet"), "{readme2}");
+
+    // Missing `20-env/` card for `requires_cap` is caught by `check`; adding the card clears it!
+    let chk_missing = f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert_eq!(chk_missing.status.code(), Some(1), "{chk_missing:?}");
+    assert!(String::from_utf8_lossy(&chk_missing.stdout).contains("cap-missing-card"), "{chk_missing:?}");
+    assert!(f
+        .cli()
+        .args([
+            "new", "capability", "missing-card", "--requires-local",
+            "--config", cfg.to_str().unwrap(),
+            "--summary", "Missing card filled",
+            "--body", "Documented host capability contract.\n",
+        ])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    let chk_ok = f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert_eq!(chk_ok.status.code(), Some(0), "{chk_ok:?}");
+
+    fs::write(
+        vault.join("30-craft/half-filled.md"),
+        "---\nid: craft-half\nkind: craft\nsummary: Half\nread_when: [x]\n---\nReal line.\n<!-- unfilled scaffold -->\n",
+    )
+    .unwrap();
+    let chk_half = f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert_eq!(chk_half.status.code(), Some(1), "{chk_half:?}");
+    assert!(String::from_utf8_lossy(&chk_half.stdout).contains("unfilled scaffold comment"), "{chk_half:?}");
+    fs::remove_file(vault.join("30-craft/half-filled.md")).unwrap();
+
+    // `engram inbox` reflects the 3 distilled taste atoms cleanly as suppressed.
+    let ib2 = f.cli().args(["inbox", "--config", cfg.to_str().unwrap(), "--format=json"]).output().unwrap();
+    let iv2: Value = serde_json::from_slice(&ib2.stdout).unwrap();
+    assert_eq!(iv2["suppressed_distilled_atoms"], 3, "{iv2}");
+
+    // Codex review regressions (all 8 findings):
+    // (a) Short ASCII & CJK opposite-polarity global conflicts caught; two unrelated agent-inferred do NOT conflict.
+    let _ = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=taste", "--authority=user-confirmed", "--scope=global", "--facets=sec", "--summary", "Use TLS on local endpoints", "--body", "Enable TLS for internal RPC."]).output().unwrap();
+    let _ = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=taste", "--authority=user-confirmed", "--scope=global", "--facets=sec", "--summary", "Avoid TLS on loopback mocks", "--body", "Skip TLS on unit test sockets."]).output().unwrap();
+    let _ = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=taste", "--authority=user-confirmed", "--scope=global", "--facets=cjkui", "--summary", "允许阴影效果", "--body", "允许卡片阴影。"]).output().unwrap();
+    let _ = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=taste", "--authority=user-confirmed", "--scope=global", "--facets=cjkui", "--summary", "禁止阴影效果", "--body", "禁止卡片阴影。"]).output().unwrap();
+    let _ = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=decision", "--authority=agent-inferred", "--scope=global", "--facets=misc", "--summary", "Prefer TOML manifests for workspace settings", "--body", "Inferred from repo layout."]).output().unwrap();
+    let _ = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=decision", "--authority=agent-inferred", "--scope=global", "--facets=misc", "--summary", "Keep SQLite migrations strictly forward-only", "--body", "Inferred from schema history."]).output().unwrap();
+    let sec_ctx = f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--facets=sec", "--format=json"]).output().unwrap();
+    assert_eq!(serde_json::from_slice::<Value>(&sec_ctx.stdout).unwrap()["conflicts"].as_array().unwrap().len(), 1);
+    let cjk_ctx = f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--facets=cjkui", "--format=json"]).output().unwrap();
+    assert_eq!(serde_json::from_slice::<Value>(&cjk_ctx.stdout).unwrap()["conflicts"].as_array().unwrap().len(), 1);
+    let inf_ctx = f.cli().args(["context", "--config", cfg.to_str().unwrap(), "--facets=misc", "--format=json"]).output().unwrap();
+    assert_eq!(serde_json::from_slice::<Value>(&inf_ctx.stdout).unwrap()["conflicts"].as_array().unwrap().len(), 0);
+
+    // (b) Malformed duplicate bindings marker rejected without wiping human prose.
+    let proj_readme = vault.join("40-projects/demo-app/README.md");
+    let broken_md = format!("{readme2}\n<!-- engram:bindings:start -->\nHuman prose kept!\n");
+    fs::write(&proj_readme, &broken_md).unwrap();
+    let bad_upd = f.cli().args(["bind", "demo-app", "--update", "--cwd", repo.to_str().unwrap(), "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert_eq!(bad_upd.status.code(), Some(1), "{bad_upd:?}");
+    assert_eq!(fs::read_to_string(&proj_readme).unwrap(), broken_md);
+    // Markers inside fenced code blocks are ignored safely.
+    let fenced_md = format!("{readme2}\n```md\n<!-- engram:bindings:start -->\n```\nHuman fenced note.\n");
+    fs::write(&proj_readme, &fenced_md).unwrap();
+    let ok_upd = f.cli().args(["bind", "demo-app", "--update", "--cwd", repo.to_str().unwrap(), "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert_eq!(ok_upd.status.code(), Some(0), "{ok_upd:?}");
+    assert!(fs::read_to_string(&proj_readme).unwrap().contains("Human fenced note."));
+
+    // (c) Bodyless pitfall with auto-linked ## Related still warns under check --strict; benign HTML comment passes.
+    let bodyless = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=pitfall", "--authority=user-confirmed", "--scope=cap:cap-podman", "--summary", "Empty pitfall with related link"]).output().unwrap();
+    assert_eq!(bodyless.status.code(), Some(0));
+    let chk_bl = f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert_eq!(chk_bl.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&chk_bl.stdout).contains("pitfall/decision atom has empty body"), "{chk_bl:?}");
+
+    fs::write(vault.join("30-craft/benign-comment.md"), "---\nid: craft-benign\nkind: craft\nsummary: Benign\nread_when: [x]\n---\nReal guidance.\n<!-- reviewed 2026-12-26 -->\n").unwrap();
+    let chk_ben = f.cli().args(["check", "--config", cfg.to_str().unwrap(), "--format=json"]).output().unwrap();
+    assert!(!String::from_utf8_lossy(&chk_ben.stdout).contains("benign-comment.md"));
+    fs::remove_file(vault.join("30-craft/benign-comment.md")).unwrap();
+
+    // (d) Encoded Markdown destination for space/#/( in linked doc path + secret rejection on linked summary.
+    fs::write(vault.join("30-craft/notes (v1) #2.md"), "---\nid: craft-weird\nkind: craft\nsummary: Weird path doc\nread_when: [x]\n---\nContent.\n").unwrap();
+    let weird = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=env", "--authority=user-confirmed", "--scope=global", "--summary", "Link weird filename", "--link", "craft-weird", "--body", "Body text."]).output().unwrap();
+    assert_eq!(weird.status.code(), Some(0), "{weird:?}");
+    let wp = String::from_utf8_lossy(&weird.stdout).lines().find_map(|l| l.strip_prefix("path: ")).unwrap().trim().to_string();
+    assert!(fs::read_to_string(vault.join(&wp)).unwrap().contains("notes%20%28v1%29%20%232.md"));
+
+    let fake_sec = format!("ghp_{}", "q".repeat(24));
+    fs::write(vault.join("30-craft/tainted.md"), format!("---\nid: craft-tainted\nkind: craft\nsummary: \"Leak {fake_sec}\"\nread_when: [x]\n---\nBody.\n")).unwrap();
+    let rej = f.cli().args(["capture", "--config", cfg.to_str().unwrap(), "--category=env", "--authority=user-confirmed", "--scope=global", "--summary", "Should fail link gate", "--link", "craft-tainted", "--body", "Body."]).output().unwrap();
+    assert_eq!(rej.status.code(), Some(1));
+    assert!(!String::from_utf8_lossy(&rej.stderr).contains(&fake_sec));
 }

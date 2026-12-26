@@ -229,6 +229,8 @@ struct DoctorReport {
     check_errors: usize,
     check_warnings: usize,
     unbound_local_capabilities: Vec<String>,
+    undocumented_capabilities: Vec<String>,
+    inbox_pending_atoms: usize,
     capabilities: Vec<CapabilityStatus>,
 }
 
@@ -311,6 +313,15 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         }
     }
 
+    let undocumented_capabilities = vault_opt
+        .as_ref()
+        .map(|v| crate::inbox::collect_undocumented_capabilities(cfg, v))
+        .unwrap_or_default();
+    let inbox_pending_atoms = vault_opt
+        .as_ref()
+        .map(crate::inbox::count_pending_atoms)
+        .unwrap_or(0);
+
     let report = DoctorReport {
         host: cfg.host.clone(),
         config_path: cfg.config_path.as_ref().map(|p| p.display().to_string()),
@@ -322,6 +333,8 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         check_errors: check.errors.len(),
         check_warnings: check.warnings.len(),
         unbound_local_capabilities,
+        undocumented_capabilities,
+        inbox_pending_atoms,
         capabilities,
     };
 
@@ -355,6 +368,13 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
                 report.unbound_local_capabilities.join(", ")
             );
         }
+        if !report.undocumented_capabilities.is_empty() {
+            println!(
+                "undocumented capabilities WARN (no 20-env card): {}",
+                report.undocumented_capabilities.join(", ")
+            );
+        }
+        println!("inbox pending atoms: {}", report.inbox_pending_atoms);
         if !report.capabilities.is_empty() {
             println!("capabilities:");
             for cap in &report.capabilities {

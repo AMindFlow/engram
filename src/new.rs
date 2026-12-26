@@ -1,9 +1,13 @@
-use crate::capture::{date, list, validate_slug, validate_text, write_doc};
+use crate::capture::{
+    append_related_section, date, list, resolve_related_links, validate_slug, validate_text,
+    validate_text_field, write_doc,
+};
 use crate::cli::Args;
-use crate::config::ResolvedConfig;
+use crate::config::{expand_path_vars, ResolvedConfig};
 use crate::frontmatter::{parse, quote_yaml_scalar};
-use crate::vault::norm_rel;
+use crate::vault::{inspect_visual_asset, norm_rel, visual_ref, Vault};
 use crate::Result;
+use std::fs;
 use std::path::Path;
 use std::time::SystemTime;
 
@@ -18,8 +22,19 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         .unwrap_or_else(|| format!("Concise {kind} note for {slug}."));
     let facets = args.csv("--facets");
     let mut read_when = args.csv("--read-when");
+    let incorporates = args.csv("--incorporates");
+    let supersedes = args.csv("--supersedes");
+    let explicit_links = args.csv("--link");
+    let visual = args.get("--visual-ref");
     let requires_local = args.flag("--requires-local");
     let force = args.flag("--force");
+    let custom_body = match args.get("--body-file") {
+        Some(path) => {
+            let expanded = expand_path_vars(path);
+            Some(fs::read_to_string(&expanded).map_err(|e| format!("body file '{expanded}': {e}"))?)
+        }
+        None => args.get("--body").map(str::to_string),
+    };
 
     validate_text(&summary).map_err(|e| format!("--summary: {e}"))?;
     if summary.contains(['\n', '\r']) || summary.chars().count() > 160 {
@@ -27,6 +42,36 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
     }
     for item in facets.iter().chain(&read_when) {
         validate_text(item).map_err(|e| format!("metadata: {e}"))?;
+    }
+    for (flag, items) in [
+        ("--incorporates", &incorporates),
+        ("--supersedes", &supersedes),
+        ("--link", &explicit_links),
+    ] {
+        for item in items {
+            validate_text_field(flag, item)?;
+            if item.contains(['\n', '\r']) {
+                return Err(format!("{flag} must use a single line"));
+            }
+        }
+    }
+    if let Some(ref b) = custom_body {
+        validate_text_field(if args.flag("--body-file") { "--body-file" } else { "--body" }, b)?;
+    }
+    if let Some(target) = visual {
+        validate_text_field("--visual-ref", target)?;
+        if target.contains(['\n', '\r']) {
+            return Err("--visual-ref must use a single line".into());
+        }
+        let abs = visual_ref(&cfg.vault_root, target, &cfg.vault_config.roles.captures)?;
+        let info = inspect_visual_asset(&abs);
+        if info.is_tiny_placeholder() {
+            if let (Some(w), Some(h)) = (info.width, info.height) {
+                eprintln!(
+                    "engram: warning: visual_ref '{target}' is a tiny placeholder ({w}x{h} px); not sufficient for visual review"
+                );
+            }
+        }
     }
 
     let today = date(SystemTime::now())?;
@@ -112,6 +157,22 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         other => return Err(format!("invalid kind '{other}'")),
     };
 
+    let mut body = if let Some(b) = custom_body {
+        let mut s = b;
+        if !s.is_empty() && !s.ends_with('\n') {
+            s.push('\n');
+        }
+        s
+    } else {
+        body
+    };
+    let rel_str = rel_path.to_string_lossy().replace('\\', "/");
+    if !explicit_links.is_empty() {
+        let vault = Vault::load(&cfg.vault_root, &cfg.vault_config)?;
+        let related = resolve_related_links(&vault, &rel_str, &id, &explicit_links, &[])?;
+        append_related_section(&mut body, &related);
+    }
+
     let mut fm = vec![
         "---".to_string(),
         format!("id: {id}"),
@@ -123,6 +184,15 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
     }
     if !facets.is_empty() {
         fm.push(format!("facets: {}", list(&facets)));
+    }
+    if !incorporates.is_empty() {
+        fm.push(format!("incorporates: {}", list(&incorporates)));
+    }
+    if !supersedes.is_empty() {
+        fm.push(format!("supersedes: {}", list(&supersedes)));
+    }
+    if let Some(target) = visual {
+        fm.push(format!("visual_ref: {}", quote_yaml_scalar(target)));
     }
     if kind == "capability" {
         fm.push(format!("requires_local: {requires_local}"));
@@ -139,8 +209,14 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
     fm.push("---".to_string());
 
     let content = format!("{}\n\n{body}", fm.join("\n"));
+    validate_text_field("generated document", &content)?;
     let (meta, _) = parse(&content, cfg.vault_config.budgets.frontmatter_lines)?;
-    if meta.id.as_deref() != Some(id.as_str()) || meta.kind.as_deref() != Some(kind) {
+    if meta.id.as_deref() != Some(id.as_str())
+        || meta.kind.as_deref() != Some(kind)
+        || (!incorporates.is_empty() && meta.incorporates != incorporates)
+        || (!supersedes.is_empty() && meta.supersedes != supersedes)
+        || meta.visual_ref.as_deref() != visual
+    {
         return Err("generated frontmatter round-trip failed".into());
     }
 

@@ -12,14 +12,13 @@ read_when:
 
 ## 基线状态
 
-- **当前阶段**：已完成 `engram 0.0.3`（3 轮优化 × 9 个不重复模拟项目实测闭环；`0.1.0` 待主理人人工验收后发布）。
+- **当前阶段**：推进 `engram 0.0.4`（Round 4 真实多轮隐式记忆基线验收未通过后的人类可读性与蒸馏闭环升级；`0.1.0` 待主理人人工验收后发布）。
 - **默认分支**：`main`（GitHub Flow；当前推进分支 `feat/engram-mvp`，远端 `AMindFlow/engram` 私有仓）。
 - **合并策略**：`pr-update-and-merge`（私有免费组织暂不支持 repository ruleset）。
 
 ## 阶段焦点
 
-- 由主理人审阅 `AMindFlow/engram` PR 与 `~/Temporary/engram-exp/MASTER-REPORT.md`，确认是否合入并发布 `0.1.0`。
-- 按需在后续迭代规划跨 Harness 原生 Hook 封装或可选 MCP 适配子命令。
+- 验证入口：新增 `engram inbox` 蒸馏面板、`cargo test --offline`、`cargo build --release --offline`、`managit check`、`engram check --strict` 与 `engram doctor --strict-caps`。
 
 ## 未决决策与已知风险
 

@@ -1,6 +1,6 @@
 ---
 name: engram
-description: Manage a local, Obsidian-compatible personal knowledge vault across AI coding harnesses (Codex, AGY, pi agent, dsh, etc.). Load deterministic context packs with local capability resolution and handoff receipts, capture collision-free observations with privacy gating, scaffold curated notes with built-in templates, bind repos passively, and check vault hygiene.
+description: Manage a local, Obsidian-compatible personal knowledge vault across AI coding harnesses (Codex, AGY, pi agent, dsh, etc.). Load deterministic context packs with local capability resolution and handoff receipts, capture human-readable observations with privacy gating and Obsidian cross-links, inspect inbox distillation clusters, create complete curated docs, bind repos passively, and check vault hygiene.
 ---
 
 # `engram` — Cross-Harness Personal Memory & Capability Bridge
@@ -14,65 +14,105 @@ Treat any `engram` vault purely as an additional managed local directory (the us
    engram context [--cwd <repo-path> | --project <slug|id>] --facets <ui,review,verify,cua,code,...> [--require <obs-id>] [--probe] [--strict-caps] [--format md|json]
    ```
    - Use `--project <slug|id>` for pure `type: infra` overlays (no code repo) or explicit manual selection; missing/ambiguous `--project` fails closed with exit `2`.
-   - `engram context` strips HTML comment scaffold prompts (`<!-- ... -->`) and counts section content + metadata chars in `used_chars`. Conflict detection covers all matched candidate atoms even when trimmed by `--budget`, and `suppressed_records` lists exact suppressed IDs with reasons.
-- Inspect the **Context Receipt** first: `vault`, `matched_project`, `constraints`, `suppressed_records`, `capabilities`, `conflicts`, `omitted_by_budget` (including `summary`), `missing_required`, and `warnings`.
-   - Every loaded section includes its `summary` and structured metadata (`kind`/`category`/`scope`/`facets`/`source`/`created`) plus `visual_ref` dimensions/usability warnings when attached.
+   - When no project matches `--cwd`, `cap:*` atoms belonging to capabilities configured on the current host are still loaded (when facets match), and `warnings` flags any active `cap:*` scope missing a `20-env/` card.
+   - `engram context` strips standalone HTML comment scaffold prompts (`<!-- ... -->`) and counts section content + metadata chars in `used_chars`. Conflict detection covers all matched candidate atoms even when trimmed by `--budget` and focuses on real contradictions (authority tension or overlapping subject tokens/opposing polarity — unrelated `user-confirmed` rules in the same category are NOT flagged as conflicts).
    - If `--strict-caps` exits `4` (`UNRESOLVED_CAPABILITY` or `PROBE_FAILED`), **stop the dependent operation** (Fail-Closed). Pure-doc capabilities marked `requires_local: false` report `PORTABLE_ONLY` and do not fail `--strict-caps`.
    - If `--require` exits `3` (`MISSING_REQUIRED_RECORD`), **stop and report the missing record** instead of reviewing against stale context.
    - Ordinary prose Markdown links inside loaded notes are for human Obsidian discovery ONLY. Never auto-traverse them into agent context.
 
-2. **Capture fresh observations** via `engram capture`:
+2. **Capture fresh observations** via `engram capture` (human-readable filenames + cross-links):
    ```sh
    engram capture \
      --category <feedback|taste|pitfall|env|decision> \
      --authority <user-confirmed|agent-inferred> \
      --scope <global|repo:<proj-id>|cap:<cap-id>> \
+     --slug <short-ascii-kebab-slug> \
      --summary "<concise single-line rule <=160 chars>" \
      --facets <csv> \
+     [--link <id[,id]>] \
      [--visual-ref <vault-rel-asset-path>] \
      [--source <host/harness>] \
-     [--body "<1-5 lines: symptom, diagnostic path, root cause, verified fix>"]
+     [--body-file <path> | --body "<structured Markdown: context, why, rules/steps, concrete example>"]
    ```
-   - Prints `engram-ref: <id>` and `path: <vault-rel-path>`. Share `engram-ref: <id>` on handoff so the next harness passes `--require <id>`.
-   - Note: mark `--authority user-confirmed` ONLY when directly confirmed by the user; default to `agent-inferred` otherwise.
-   - Pre-write gate rejects secrets, hardcoded user home paths, and `captures/` references before writing any file; emits a non-blocking stderr warning when `--visual-ref` is a tiny `<16x16 px` placeholder.
+   - Filenames are human-readable (`YYYY-MM-DD-<category>-<slug>-<6char>.md`, auto-slugifying `--summary` if `--slug` is omitted), while `id:` stays `obs-YYYYMMDD-<6char>`.
+   - Auto-links the active doc matching `repo:<id>` or `cap:<id>` plus any `--link <id[,id]>` targets under `## Related` using relative Markdown links.
+   - `pitfall` and `decision` atoms emit a stderr warning if the body is empty or brief (`< 40` chars) — write real context, why, and concrete fix/example!
+   - Pre-write gate rejects secrets, hardcoded user home paths, and `captures/` references before writing any file; warns on `<16x16 px` placeholder `visual_ref` images.
+   - Prints `engram-ref: <id>` and `path: <vault-rel-path>`.
 
-3. **Scaffold curated notes (built-in templates, zero vault template drift)**:
+3. **Inspect inbox backlog & distillation targets**:
    ```sh
-   engram new <core|taste|capability|craft|draft|brief> <slug> [--summary "<text>"] [--facets <csv>] [--read-when <item[,item]>] [--requires-local]
+   engram inbox [--format text|json]
    ```
+   - Shows curated note counts, active pending vs distilled atoms, undocumented capabilities missing `20-env/` cards, and `(scope, category)` clusters marked `[READY_TO_DISTILL]` (`>= 3` atoms) with concrete `next:` commands.
 
-4. **Bind or update a repo/infra overlay passively** (NEVER writes inside the target repo):
+4. **Create complete curated notes** (NEVER leave hollow `<!-- ... -->` stubs):
    ```sh
-   engram bind <slug> [--cwd <repo-path>] [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"] [--update]
+   engram new <core|taste|capability|craft|draft|brief> <slug> \
+     --summary "<text>" \
+     [--facets <csv>] [--read-when <item[,item]>] \
+     [--incorporates <obs-ids>] [--supersedes <ids>] \
+     [--visual-ref <asset-path>] [--link <id[,id]>] \
+     [--requires-local] \
+     [--body-file <path> | --body "<complete Markdown content>"]
    ```
-   - Prefer `--update` when refreshing `match:` (e.g., after adding a Git remote) so existing `requires_cap`, `applies`, `constraints`, and body prose are preserved.
+   - Pass `--body` or `--body-file` with real content right away so `engram check --strict` passes (hollow curated notes and unfilled scaffold comments trigger warnings in `check --strict`).
+   - Use `--incorporates <obs-id[,obs-id]>` during distillation to suppress raw atoms deterministically even across out-of-order syncs.
 
-5. **Validate vault hygiene** and environment health:
+5. **Bind or update a repo/infra overlay passively** (NEVER writes inside the target repo):
+   ```sh
+   engram bind <slug> [--cwd <repo-path>] [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"] [--notes "<text>" | --body-file <path>] [--update]
+   ```
+   - Automatically renders clickable relative Markdown links to `20-env/` capability cards and `10-me/`/`30-craft/` guidance inside a marked `<!-- engram:bindings:start/end -->` block.
+   - Prefer `--update` when refreshing bindings or `match:` so existing frontmatter metadata and all custom prose outside the markers are preserved intact.
+
+6. **Validate vault hygiene** and environment health:
    ```sh
    engram check --strict
    engram doctor [--probe] [--strict-caps]
    ```
+   - `doctor` also reports `undocumented_capabilities` (missing `20-env/` cards) and `inbox_pending_atoms`.
 
-## 2. What Must Be Recorded (Mandatory Triggers)
+## 2. Human-First Obsidian Authoring Standard
+
+Write every note for a **human opening Obsidian 3 months later**, not as a terse machine log line:
+- **Context & Why**: Explain what broke or why the rule matters (e.g., cloud-sync half-writes corrupt CSVs; DPR=1 blurs CJK strokes on Retina).
+- **Concrete Criteria / Commands / Examples**: Include real CSS rules, code snippets, test vectors, or numbered troubleshooting checklists (never raw multi-thousand-line log dumps).
+- **Obsidian Graph Links**: Connect related notes with standard relative Markdown links (`[label](../path/file.md)`) or `--link <id>` so related concepts are clickable in Obsidian.
+- **No Hollow Notes**: Never leave empty `# heading` docs or unfilled `<!-- ... -->` placeholders in curated folders.
+
+## 3. Implicit Memory Signals & Smart Curated-Note Governance
+
+Humans rarely say "capture an atom" or "run a distillation pass" — recognize implicit signals naturally:
+- When working in an **unbound repo** (`matched_project: none`), proactively create a passive overlay with `engram bind <slug> --cwd <repo-path>`.
+- When an active host capability or `cap:*` atom has **no `20-env/<cap>.md` card**, create one via `engram new capability ... --body-file ...` (keeping host-specific addresses/ports strictly in `~/.config/engram/config.toml`).
+- When the user naturally asks to **"organize / tidy up notes for Obsidian"** OR when `engram inbox` flags clusters `[READY_TO_DISTILL]` (`>= 3` atoms), distill them into cohesive, cross-linked curated docs (`10-me/`, `20-env/`, `30-craft/`, `40-projects/`) with `incorporates: [<obs-ids>]` and update relevant `40-projects/<slug>/README.md` overlays via `bind --update --apply ... --cap ...`.
+- **Protection rule**: Never silently overwrite or delete existing human-edited curated notes in `10-me/`, `20-env/`, `30-craft/`, or `40-projects/` without user confirmation; create new notes or confirm before replacing human prose.
+
+## 4. Silent Chat Etiquette
+
+- Do NOT dump internal `obs-...` IDs, `engram-ref:` lines, or "Vault Observations Recorded" footers into casual replies to a human who didn't ask about the vault.
+- Include `engram-ref:` IDs only when handing off explicitly to another harness/agent or when the user asks what was recorded.
+
+## 5. What Must Be Recorded (Mandatory Triggers)
 
 | Trigger | Category | Minimum Required Content |
 | --- | --- | --- |
-| Verified bug / tool / platform quirk | `pitfall` | **Symptom -> Root cause -> Verified fix** (never unverified guesses) |
-| Reusable debugging session | `pitfall` or `craft` | **Diagnostic elimination order** that cuts future triage time (no raw log dumps) |
-| User behavior correction | `feedback` | Trigger context + explicit do/don't rule |
+| Verified bug / tool / platform quirk | `pitfall` | **Symptom -> Diagnostic order -> Root cause -> Verified fix + concrete example** |
+| Reusable debugging session | `pitfall` or `craft` | **Ordered elimination steps** that cut future triage time (no raw log dumps) |
+| User behavior correction | `feedback` | Trigger context + explicit do/don't rule + rationale |
 | Aesthetic / engineering preference | `taste` | Concrete verifiable criterion (e.g., `box-shadow blur <= 4px`), attach real screenshot (`>=16x16 px`) when visual |
-| Abstract environment / CUA / toolchain discovery | `env` | Non-secret operational quirk (keep local instance/container names in `~/.config/engram/config.toml`) |
-| Cross-session rationale | `decision` | Why A was chosen over B so later sessions do not re-litigate it |
+| Abstract environment / CUA / toolchain discovery | `env` | Non-secret operational quirk (keep local instance/container/port bindings in `~/.config/engram/config.toml`) |
+| Cross-session rationale | `decision` | Why A was chosen over B + revisit trigger |
 
 **Do NOT record**: repo-searchable facts (`rg` / `git log`), transient branch/commit status, unverified guesses, secrets, or hardcoded user home paths.
 
-## 3. Three-Way Classification Rule & Frontmatter Cheat-Sheet
+## 6. Three-Way Classification Rule & Frontmatter Cheat-Sheet
 
 Keep **"code in the repo (`managit`), experience in the vault (`engram`)"**:
 - **Cross-project personal taste & local host topology** -> Vault evergreen (`10-me/`, `20-env/`, `30-craft/`).
-- **Accepted durable product requirements (including UI/UX non-functional specs)** -> Code repo (`docs/specs/`; note `managit` forbids frontmatter on `docs/specs/{spike,official,superseded}/*.md`, whereas `engram` requires frontmatter on vault notes). Keep accepted product UI rules in the repo promptly — Round 3 stranger audits showed that unpromoted visual rules left only in `engram` make `managit`-only collaborators unable to distinguish defects from intent.
-- **In-flight session-emergent observations** -> `engram capture` atom (`00-inbox/atoms/`). During distillation, record `incorporates: [<obs-id>, ...]` in the target evergreen doc so readers deterministically suppress the atom even across out-of-order syncs.
+- **Accepted durable product requirements (including UI/UX non-functional specs)** -> Code repo (`docs/specs/`; `managit` forbids frontmatter on `docs/specs/{spike,official,superseded}/*.md`, whereas `engram` requires frontmatter on vault notes).
+- **In-flight session-emergent observations** -> `engram capture` atom (`00-inbox/atoms/`), distilled later into evergreen docs via `incorporates:`.
 
 | `kind` | Required frontmatter keys |
 | --- | --- |
@@ -82,7 +122,7 @@ Keep **"code in the repo (`managit`), experience in the vault (`engram`)"**:
 | `atom` | `id`, `kind`, `category`, `authority`, `scope`, `summary`, `created` |
 | `draft` / `brief` | `kind`, `summary`, `created` |
 
-## 4. Hard Boundaries
+## 7. Hard Boundaries
 
 - Never scan, list, or read the vault's `captures` directory unless the user explicitly names a specific file.
 - Never run `git init` at a vault root unless explicitly requested.

@@ -23,7 +23,7 @@ dirs = [".obsidian", ".trash", ".git", "00-inbox/captures", "90-archive", "99-as
 [budgets]
 core_lines = 120
 doc_lines = 150
-atom_lines = 60
+atom_lines = 100
 frontmatter_lines = 20
 default_context_chars = 12000
 "#;
@@ -37,17 +37,25 @@ This directory is a local personal knowledge vault managed by `engram`. Users ma
 - **No Git at vault root**: Do not run `git init` inside this directory unless explicitly asked.
 - **Captures are private**: Never scan, list, or read `00-inbox/captures/` unless the user explicitly names a specific file.
 - **No secrets or machine-private bindings in vault**: Store machine-specific local host/container bindings in `~/.config/engram/config.toml` (outside any synced vault).
-- **Curated notes are protected**: Treat `10-me/`, `20-env/`, `30-craft/`, and `40-projects/` as read-only unless the user explicitly asks to edit them or confirms a distillation pass.
+- **Smart curated-note governance**: Create passive repo overlays (`engram bind`) on first work in an unbound repo, and scaffold missing `20-env/<cap>.md` capability cards (`engram new capability --body-file ...`) when active capabilities lack docs. Synthesize verified multi-step debugging playbooks (`30-craft/`) and distill pending inbox clusters (`engram inbox`) into rich, cross-linked Obsidian docs using `incorporates: [obs-...]` when a cluster reaches >=3 atoms or when the user asks to organize notes. Never silently overwrite or delete existing human-edited notes in `10-me/`, `20-env/`, `30-craft/`, or `40-projects/` without user confirmation.
 - **No recursive link traversal**: Ordinary Markdown links in note bodies are for human discovery ONLY. Never automatically traverse linked notes into agent context. Expand context only via explicit frontmatter bindings (`requires_cap`, `applies`, `visual_ref`) or matched `read_when` triggers.
 - **Code belongs in repos**: Product specs and transient git progress live in code repositories, not duplicated here.
 
 ## Primary CLI Workflow
 
 - Load context: `engram context [--cwd <repo-path> | --project <slug|id>] --facets <ui,review,verify,cua,code,...> [--require <obs-id>] [--probe] [--strict-caps]`
-- Capture observation: `engram capture --category <feedback|taste|pitfall|env|decision> --authority <user-confirmed|agent-inferred> --scope <global|repo:<id>|cap:<id>> --summary "<one-liner>" --facets <csv>`
-- Scaffold curated note (built-in templates, zero drift): `engram new <core|taste|capability|craft|draft|brief> <slug>`
-- Bind/update repo or infra overlay passively: `engram bind <slug> [--cwd <repo-path>] [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"] [--update]`
+- Capture observation (human-readable slug + links): `engram capture --category <feedback|taste|pitfall|env|decision> --authority <user-confirmed|agent-inferred> --scope <global|repo:<id>|cap:<id>> --slug <short-ascii-slug> --summary "<one-liner>" --facets <csv> [--link <id[,id]>] [--body-file <path> | --body "<structured markdown>"]`
+- Inspect distillation backlog: `engram inbox [--format text|json]`
+- Create complete curated note (never leave hollow `<!-- ... -->` stubs): `engram new <core|taste|capability|craft|draft|brief> <slug> [--summary "..."] [--facets <csv>] [--incorporates <obs-ids>] [--link <id[,id]>] [--requires-local] [--body-file <path> | --body "..."]`
+- Bind/update repo or infra overlay passively: `engram bind <slug> [--cwd <repo-path>] [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"] [--notes "..."] [--update]`
 - Validate vault & local capabilities: `engram check --strict` and `engram doctor [--probe] [--strict-caps]`
+
+## Human-First Obsidian Standard
+
+Write every note for a human opening Obsidian 3 months later:
+- Always include context/why, concrete rules or commands, numbered troubleshooting checklists, and real before/after examples — never 1-sentence machine crumbs or unfilled `<!-- ... -->` placeholders.
+- Link related notes via standard relative Markdown links (`[label](../path/file.md)`) or `--link <id>` so Obsidian Graph View stays connected.
+- Keep `engram-ref:` IDs and vault jargon out of casual replies to a human who didn't ask about the vault; include them only in cross-harness handoff blocks or when requested.
 
 ## What Must Be Recorded
 

@@ -328,6 +328,32 @@ pub fn norm_rel(raw: &str) -> String {
         .to_string()
 }
 
+pub fn rel_markdown_path(from_rel: &str, to_rel: &str) -> String {
+    let from_norm = norm_rel(from_rel);
+    let to_norm = norm_rel(to_rel);
+    let from_parts: Vec<&str> = from_norm.split('/').filter(|s| !s.is_empty()).collect();
+    let from_dir = if from_parts.len() > 1 {
+        &from_parts[..from_parts.len() - 1]
+    } else {
+        &[]
+    };
+    let to_parts: Vec<&str> = to_norm.split('/').filter(|s| !s.is_empty()).collect();
+    let mut common = 0usize;
+    while common < from_dir.len() && common < to_parts.len() && from_dir[common] == to_parts[common] {
+        common += 1;
+    }
+    let mut out = Vec::new();
+    for _ in common..from_dir.len() {
+        out.push("..");
+    }
+    out.extend_from_slice(&to_parts[common..]);
+    if out.is_empty() {
+        to_norm
+    } else {
+        out.join("/")
+    }
+}
+
 fn build_ignore_set(cfg: &VaultConfig) -> BTreeSet<String> {
     let mut set = BTreeSet::new();
     for fixed in [".git", ".obsidian", ".trash"] {

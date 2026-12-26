@@ -219,6 +219,31 @@ pub fn check_vault(cfg: &ResolvedConfig) -> Result<CheckReport> {
                     doc.lines.len()
                 ));
             }
+            if !doc.meta.is_inactive() {
+                let kind = doc.meta.kind.as_deref().unwrap_or("");
+                let (meaningful, has_scaffold_comment) = inspect_body_completeness(&doc.lines, doc.body_start);
+                if matches!(kind, "core" | "taste" | "capability" | "craft") {
+                    if meaningful == 0 {
+                        report.warnings.push(format!(
+                            "{}: hollow curated note (no meaningful body content beyond headings/comments)",
+                            doc.rel_path
+                        ));
+                    } else if has_scaffold_comment {
+                        report.warnings.push(format!(
+                            "{}: unfilled scaffold comment remains in curated note",
+                            doc.rel_path
+                        ));
+                    }
+                } else if kind == "atom"
+                    && matches!(doc.meta.category.as_deref(), Some("pitfall" | "decision"))
+                    && meaningful == 0
+                {
+                    report.warnings.push(format!(
+                        "{}: pitfall/decision atom has empty body (include context, rationale, and verified fix)",
+                        doc.rel_path
+                    ));
+                }
+            }
         }
 
         validate_body(
@@ -513,6 +538,113 @@ fn validate_body(
             }
         }
     }
+}
+
+fn is_empty_list_marker(trimmed: &str) -> bool {
+    if matches!(trimmed, "-" | "*" | "+") {
+        return true;
+    }
+    let digits = trimmed.bytes().take_while(|b| b.is_ascii_digit()).count();
+    digits > 0 && matches!(trimmed.as_bytes().get(digits..), Some(b".") | Some(b")"))
+}
+
+fn is_scaffold_comment(comment: &str) -> bool {
+    const SCAFFOLD_MARKERS: &[&str] = &[
+        "Preferred tone, output density",
+        "Fast-path vs rigorous gates",
+        "Non-negotiable privacy",
+        "Measurable criteria",
+        "Specific patterns to reject",
+        "Good vs bad concrete references",
+        "Non-secret workflow notes",
+        "Symptom -> Root cause -> Verified fix",
+        "Keep host-specific instances",
+        "Observable error signal",
+        "Ordered elimination steps",
+        "Verified underlying cause",
+        "Confirmed resolution",
+        "Top-screen decisions needed",
+        "Problem statement and constraints",
+        "Proposed design and trade-offs",
+        "Key outcomes and items requiring confirmation",
+        "Concise factual summary",
+        "Next actions",
+        "unfilled scaffold",
+        "TODO",
+        "TBD",
+    ];
+    SCAFFOLD_MARKERS.iter().any(|m| comment.contains(m))
+}
+
+fn inspect_body_completeness(lines: &[String], body_start: usize) -> (usize, bool) {
+    let mut meaningful = 0usize;
+    let mut has_scaffold_comment = false;
+    let mut fence_char: Option<char> = None;
+    let mut fence_len = 0usize;
+    let mut in_comment = false;
+    let mut in_related_section = false;
+
+    for line in lines.iter().skip(body_start) {
+        if in_comment {
+            if is_scaffold_comment(line) {
+                has_scaffold_comment = true;
+            }
+            if line.trim_end().ends_with("-->") {
+                in_comment = false;
+            }
+            continue;
+        }
+        if let Some(fc) = fence_char {
+            let trimmed = line.trim_start_matches(' ');
+            if line.len() - trimmed.len() <= 3 {
+                let run = trimmed.chars().take_while(|&c| c == fc).count();
+                if run >= fence_len && trimmed[run..].trim().is_empty() {
+                    fence_char = None;
+                    fence_len = 0;
+                    continue;
+                }
+            }
+            if !in_related_section && !line.trim().is_empty() {
+                meaningful += 1;
+            }
+            continue;
+        }
+        if let Some((fc, fl)) = detect_fence_open(line) {
+            fence_char = Some(fc);
+            fence_len = fl;
+            continue;
+        }
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed.starts_with("<!--") {
+            if is_scaffold_comment(trimmed) {
+                has_scaffold_comment = true;
+            }
+            if !(trimmed.ends_with("-->") && trimmed.len() >= 7) {
+                in_comment = true;
+            }
+            continue;
+        }
+        if trimmed.starts_with('#')
+            && (trimmed.len() == 1
+                || trimmed.as_bytes()[1] == b'#'
+                || trimmed.as_bytes()[1] == b' ')
+        {
+            if trimmed.eq_ignore_ascii_case("## Related") {
+                in_related_section = true;
+            } else if trimmed.starts_with("## ") || trimmed.starts_with("# ") {
+                in_related_section = false;
+            }
+            continue;
+        }
+        if in_related_section || is_empty_list_marker(trimmed) {
+            continue;
+        }
+        meaningful += 1;
+    }
+    (meaningful, has_scaffold_comment)
 }
 
 fn detect_fence_open(line: &str) -> Option<(char, usize)> {

@@ -1,5 +1,17 @@
-use crate::{cli::Args,config::{expand_path_vars,ResolvedConfig},frontmatter::{parse,quote_yaml_scalar},vault::visual_ref, Result};
-use std::{fs::{self,File,OpenOptions},io::{Read,Write},path::Path,time::{SystemTime,UNIX_EPOCH}};
+use crate::{
+    cli::Args,
+    config::{expand_path_vars, ResolvedConfig},
+    frontmatter::{parse, quote_yaml_scalar},
+    vault::{rel_markdown_path, visual_ref, Vault},
+    Result,
+};
+use std::{
+    collections::BTreeSet,
+    fs::{self, File, OpenOptions},
+    io::{Read, Write},
+    path::Path,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 pub fn find_secret(input:&str) -> bool {
     let lower = input.to_ascii_lowercase();
@@ -59,6 +71,186 @@ pub fn has_home_path(input: &str) -> bool {
 
 pub(crate) fn valid_scope(value:&str) -> bool {
     value=="global" || value.split_once(':').is_some_and(|(scope,id)|matches!(scope,"repo"|"cap") && !id.is_empty() && !id.contains(char::is_whitespace))
+}
+
+pub(crate) fn slugify_summary(input: &str) -> String {
+    let mut tokens: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for ch in input.chars() {
+        if ch.is_ascii_alphanumeric() {
+            cur.push(ch.to_ascii_lowercase());
+        } else if !cur.is_empty() {
+            tokens.push(std::mem::take(&mut cur));
+        }
+    }
+    if !cur.is_empty() {
+        tokens.push(cur);
+    }
+    if tokens.is_empty() {
+        return String::new();
+    }
+    let mut out = String::new();
+    for tok in tokens {
+        if out.is_empty() {
+            if tok.len() > 40 {
+                return tok[..40].to_string();
+            }
+            out.push_str(&tok);
+        } else if out.len() + 1 + tok.len() <= 40 {
+            out.push('-');
+            out.push_str(&tok);
+        } else {
+            break;
+        }
+    }
+    out
+}
+
+pub(crate) fn encode_md_destination(rel_path: &str) -> String {
+    let mut out = String::with_capacity(rel_path.len());
+    for b in rel_path.bytes() {
+        if matches!(
+            b,
+            b' ' | b'#' | b'?' | b'(' | b')' | b'<' | b'>' | b'[' | b']' | b'\\' | b'%'
+        ) {
+            out.push_str(&format!("%{b:02X}"));
+        } else if b.is_ascii() {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+pub(crate) fn escape_md_label(label: &str) -> String {
+    let mut out = String::with_capacity(label.len());
+    for ch in label.chars() {
+        if matches!(ch, '[' | ']' | '\\') {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+struct IdReservation {
+    path: std::path::PathBuf,
+}
+
+impl Drop for IdReservation {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
+fn reserve_unique_id(
+    vault_root: &Path,
+    atoms_rel: &str,
+    vault: &Vault,
+    now: SystemTime,
+    day: &str,
+) -> Result<(String, IdReservation)> {
+    let atoms_dir = vault_root.join(atoms_rel);
+    fs::create_dir_all(&atoms_dir).map_err(|e| e.to_string())?;
+    let canon_root = vault_root.canonicalize().map_err(|e| format!("vault root: {e}"))?;
+    let canon_dir = atoms_dir.canonicalize().map_err(|e| format!("atoms dir: {e}"))?;
+    if !canon_dir.starts_with(&canon_root) {
+        return Err("refusing to reserve ID outside vault root".into());
+    }
+    for _ in 0..16 {
+        let id = observation_id(now, day)?;
+        if vault.id_index.contains_key(&id) {
+            continue;
+        }
+        let lock_path = canon_dir.join(format!(".tmp-id-{id}.lock"));
+        match OpenOptions::new().write(true).create_new(true).open(&lock_path) {
+            Ok(_) => {
+                return Ok((id, IdReservation { path: lock_path }));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Err("failed to allocate unique observation ID after retries".into())
+}
+
+pub(crate) fn resolve_related_links(
+    vault: &Vault,
+    from_rel: &str,
+    self_id: &str,
+    explicit_ids: &[String],
+    auto_ids: &[String],
+) -> Result<Vec<(String, String, String)>> {
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for id in explicit_ids {
+        if id == self_id || !seen.insert(id.clone()) {
+            continue;
+        }
+        match vault.id_index.get(id) {
+            None => return Err(format!("--link target '{id}' not found in vault")),
+            Some(idxs) if idxs.len() > 1 => {
+                return Err(format!("--link target '{id}' matches duplicate IDs in vault"))
+            }
+            Some(idxs) => {
+                let doc = &vault.docs[idxs[0]];
+                let rel = encode_md_destination(&rel_markdown_path(from_rel, &doc.rel_path));
+                let summary = doc.meta.summary.clone().unwrap_or_default();
+                validate_text_field(&format!("linked doc '{id}' path"), &doc.rel_path)?;
+                validate_text_field(&format!("linked doc '{id}' summary"), &summary)?;
+                out.push((id.clone(), rel, summary));
+            }
+        }
+    }
+    for id in auto_ids {
+        if id == self_id || !seen.insert(id.clone()) {
+            continue;
+        }
+        if let Some(doc) = vault.find_unique(id).filter(|d| d.active()) {
+            let rel = encode_md_destination(&rel_markdown_path(from_rel, &doc.rel_path));
+            let summary = doc.meta.summary.clone().unwrap_or_default();
+            if find_secret(&doc.rel_path)
+                || has_home_path(&doc.rel_path)
+                || find_secret(&summary)
+                || has_home_path(&summary)
+            {
+                return Err(format!(
+                    "auto-linked doc '{id}' contains potential secret or hardcoded home path; clean it before capturing"
+                ));
+            }
+            out.push((id.clone(), rel, summary));
+        }
+    }
+    Ok(out)
+}
+
+pub(crate) fn append_related_section(
+    body: &mut String,
+    links: &[(String, String, String)],
+) {
+    let missing: Vec<&(String, String, String)> = links
+        .iter()
+        .filter(|(_, rel, _)| !body.contains(rel.as_str()))
+        .collect();
+    if missing.is_empty() {
+        return;
+    }
+    if !body.is_empty() && !body.ends_with('\n') {
+        body.push('\n');
+    }
+    if !body.is_empty() {
+        body.push('\n');
+    }
+    body.push_str("## Related\n");
+    for (id, rel, summary) in missing {
+        let label = escape_md_label(id);
+        if summary.is_empty() {
+            body.push_str(&format!("- [{label}]({rel})\n"));
+        } else {
+            body.push_str(&format!("- [{label}]({rel}) — {summary}\n"));
+        }
+    }
 }
 
 pub(crate) fn validate_slug(slug:&str) -> Result<()> {
@@ -204,10 +396,16 @@ pub(crate) fn run(args:&Args,config:&ResolvedConfig) -> Result<u8> {
         }
         None => args.get("--body").unwrap_or_default().to_owned(),
     };
-    for key in ["--summary","--scope","--source","--slug","--facets","--supersedes","--visual-ref"] {
+    for key in ["--summary","--scope","--source","--slug","--facets","--supersedes","--link","--visual-ref"] {
         if let Some(value) = args.get(key) {
             validate_text_field(key, value)?;
             if value.contains(['\n','\r']) {return Err(format!("{key} must use a single line"));}
+        }
+    }
+    for key in ["--supersedes", "--link"] {
+        for item in args.csv(key) {
+            validate_text_field(key, &item)?;
+            if item.contains(['\n', '\r']) {return Err(format!("{key} must use a single line"));}
         }
     }
     validate_text_field(if args.flag("--body-file") { "--body-file" } else { "--body" }, &body)?;
@@ -216,6 +414,11 @@ pub(crate) fn run(args:&Args,config:&ResolvedConfig) -> Result<u8> {
     if !valid_scope(scope) {return Err("invalid scope".into());}
     if summary.chars().count()>160 {return Err("summary must have 1 to 160 characters".into());}
     if let Some(value) = slug {validate_slug(value)?;}
+    if matches!(category, "pitfall" | "decision") && body.trim().chars().count() < 40 {
+        eprintln!(
+            "engram: warning: {category} atom has a brief or empty body; include context, why, and concrete example/steps for human readers"
+        );
+    }
     if let Some(target) = args.get("--visual-ref") {
         let abs = visual_ref(&config.vault_root, target, &config.vault_config.roles.captures)?;
         let info = crate::vault::inspect_visual_asset(&abs);
@@ -229,7 +432,51 @@ pub(crate) fn run(args:&Args,config:&ResolvedConfig) -> Result<u8> {
     }
     let now = SystemTime::now();
     let day = date(now)?;
-    let id = observation_id(now,&day)?;
+    let vault = Vault::load(&config.vault_root, &config.vault_config)?;
+    let (id, _id_lock) = reserve_unique_id(
+        &config.vault_root,
+        &config.vault_config.roles.atoms,
+        &vault,
+        now,
+        &day,
+    )?;
+    let suffix = id.rsplit_once('-').map(|(_, s)| s).unwrap_or(id.as_str());
+    let derived_slug = slug
+        .map(slugify_summary)
+        .unwrap_or_else(|| slugify_summary(summary));
+    let name = if derived_slug.is_empty() {
+        format!("{day}-{category}-{suffix}.md")
+    } else {
+        format!("{day}-{category}-{derived_slug}-{suffix}.md")
+    };
+    let path = Path::new(&config.vault_config.roles.atoms).join(name);
+    let path_rel = path.to_string_lossy().replace('\\', "/");
+
+    let auto_ids: Vec<String> = scope
+        .strip_prefix("repo:")
+        .or_else(|| scope.strip_prefix("cap:"))
+        .map(|s| vec![s.to_string()])
+        .unwrap_or_default();
+    let explicit_links = args.csv("--link");
+    let related = resolve_related_links(&vault, &path_rel, &id, &explicit_links, &auto_ids)?;
+
+    let mut rendered_body = if body.trim().is_empty() {
+        format!("# {summary}\n")
+    } else if body.trim_start().starts_with("# ") {
+        let mut s = body;
+        if !s.ends_with('\n') {
+            s.push('\n');
+        }
+        s
+    } else {
+        let mut s = format!("# {summary}\n\n{body}");
+        if !s.ends_with('\n') {
+            s.push('\n');
+        }
+        s
+    };
+    append_related_section(&mut rendered_body, &related);
+
     let mut text = format!("---\nid: {id}\nkind: atom\ncategory: {category}\nauthority: {authority}\nscope: {}\nsummary: {}\ncreated: {day}\n",quote_yaml_scalar(scope),quote_yaml_scalar(summary));
     for (key,flag) in [("source","--source"),("visual_ref","--visual-ref")] {
         if let Some(value) = args.get(flag) {text.push_str(&format!("{key}: {}\n",quote_yaml_scalar(value)));}
@@ -237,8 +484,9 @@ pub(crate) fn run(args:&Args,config:&ResolvedConfig) -> Result<u8> {
     for (key,flag) in [("facets","--facets"),("supersedes","--supersedes")] {
         if args.flag(flag) {text.push_str(&format!("{key}: {}\n",list(&args.csv(flag))));}
     }
-    text.push_str("---\n");
-    if !body.is_empty() {text.push('\n');text.push_str(&body);if !text.ends_with('\n') {text.push('\n');}}
+    text.push_str("---\n\n");
+    text.push_str(&rendered_body);
+    validate_text_field("generated atom output", &text)?;
     let budgets = &config.vault_config.budgets;
     if text.lines().count()>budgets.atom_lines {return Err(format!("atom exceeds {} lines",budgets.atom_lines));}
     let (meta,_) = parse(&text,budgets.frontmatter_lines)?;
@@ -252,8 +500,6 @@ pub(crate) fn run(args:&Args,config:&ResolvedConfig) -> Result<u8> {
     {
         return Err("atom frontmatter round-trip failed".into());
     }
-    let name = match slug {Some(s)=>format!("{id}-{s}.md"),None=>format!("{id}.md")};
-    let path = Path::new(&config.vault_config.roles.atoms).join(name);
     write_doc(&config.vault_root,&path,&id,&text,false,None)?;
     println!("engram-ref: {id}\npath: {}",path.display());
     Ok(0)

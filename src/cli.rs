@@ -1,14 +1,15 @@
-use crate::{bind, capture, check, config, context, doctor, init, new, Result};
+use crate::{bind, capture, check, config, context, doctor, inbox, init, new, Result};
 use std::{collections::BTreeMap, ffi::OsString};
 
 const COMMANDS: &[(&str, &str)] = &[
     ("context", "--cwd --project --facets --budget --require* --probe! --strict-caps! --format"),
-    ("capture", "--category --authority --scope --summary --facets --source --visual-ref --supersedes --slug --body --body-file"),
+    ("capture", "--category --authority --scope --summary --facets --source --visual-ref --supersedes* --link* --slug --body --body-file"),
     ("check", "--strict! --format"),
     ("init", "--target --obsidian! --allow-nonempty!"),
-    ("bind", "--cwd --type --cap* --apply* --constraint* --summary --update! --force!"),
-    ("new", "--summary --facets --read-when* --requires-local! --force!"),
+    ("bind", "--cwd --type --cap* --apply* --constraint* --summary --notes --body-file --update! --force!"),
+    ("new", "--summary --facets --read-when* --requires-local! --body --body-file --incorporates* --supersedes* --visual-ref --link* --force!"),
     ("doctor", "--probe! --strict-caps! --format"),
+    ("inbox", "--format"),
 ];
 
 #[derive(Default)]
@@ -32,7 +33,7 @@ impl Args {
     }
     fn help(&self, options: &str) {
         if self.command.is_empty() {
-            println!("Usage: engram [--vault PATH_OR_NAME] [--config PATH] <command> [options]\nCommands: context, capture, check, init (--target), bind, new, doctor");
+            println!("Usage: engram [--vault PATH_OR_NAME] [--config PATH] <command> [options]\nCommands: context, capture, check, init (--target), bind, new, doctor, inbox");
         } else {
             let positional = match self.command.as_str() {
                 "bind" => " <slug>",
@@ -51,8 +52,8 @@ impl Args {
                     "--category" => " <feedback|taste|pitfall|env|decision>",
                     "--authority" => " <user-confirmed|agent-inferred>",
                     "--scope" => " <global|repo:id|cap:id>",
-                    "--facets" | "--supersedes" => " <csv>",
-                    "--cap" | "--apply" | "--require" | "--read-when" => " <value[,value]>",
+                    "--facets" => " <csv>",
+                    "--cap" | "--apply" | "--require" | "--read-when" | "--link" | "--incorporates" | "--supersedes" => " <value[,value]>",
                     "--constraint" => " <text>",
                     _ if option.ends_with('!') => "",
                     _ => " <value>",
@@ -137,7 +138,7 @@ impl Args {
                     Some(v) => v,
                     None => input.next().ok_or_else(|| format!("missing value for {opt_name}"))??,
                 };
-                if value.trim().is_empty() && opt_name != "--body" {
+                if value.trim().is_empty() && !matches!(opt_name, "--body" | "--notes") {
                     return Err(format!("missing value for {opt_name}"));
                 }
                 value
@@ -161,6 +162,7 @@ impl Args {
             if !args.flag(key) { return Err(format!("missing {key}")); }
         }
         if args.flag("--body") && args.flag("--body-file") { return Err("choose --body or --body-file".into()); }
+        if args.flag("--notes") && args.flag("--body-file") { return Err("choose --notes or --body-file".into()); }
         if args.flag("--update") && args.flag("--force") { return Err("choose --update or --force, not both".into()); }
         if let Some(format) = args.get("--format") {
             let primary = if args.command == "context" { "md" } else { "text" };
@@ -221,7 +223,7 @@ impl Args {
                 }
             }
         }
-        for key in ["--require","--facets","--apply","--cap","--supersedes","--read-when"] {
+        for key in ["--require","--facets","--apply","--cap","--supersedes","--incorporates","--link","--read-when"] {
             if args.csv(key).iter().any(String::is_empty) { return Err(format!("empty list item for {key}")); }
         }
         Ok(Some(args))
@@ -252,6 +254,7 @@ pub fn run(input: impl Iterator<Item=OsString>) -> u8 {
         "bind" => bind::run(&args, &config),
         "new" => new::run(&args, &config),
         "doctor" => doctor::run(&args, &config),
+        "inbox" => inbox::run(&args, &config),
         _ => unreachable!(),
     };
     result.unwrap_or_else(|error| fail(1,error))
