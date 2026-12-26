@@ -1,0 +1,13 @@
+pub mod cli;
+pub mod config;
+pub mod frontmatter;
+pub mod vault;
+pub mod project_match;
+pub mod context;
+pub mod capture;
+pub mod check;
+pub mod init;
+pub mod bind;
+pub mod doctor;
+
+type Result<T> = std::result::Result<T, String>;

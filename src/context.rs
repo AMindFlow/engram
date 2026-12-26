@@ -1,0 +1,639 @@
+use crate::cli::Args;
+use crate::config::ResolvedConfig;
+use crate::doctor::{resolve_capability, CapabilityStatus};
+use crate::project_match::{inspect, match_project, ProjectMatch};
+use crate::vault::{visual_ref, Vault, VaultDoc};
+use crate::Result;
+use serde::Serialize;
+use std::collections::BTreeSet;
+use std::path::Path;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PreviewItem {
+    pub id: Option<String>,
+    pub kind: Option<String>,
+    pub path: String,
+    pub summary: String,
+    pub read_when: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MissingRequired {
+    pub id: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ContextReceipt {
+    pub vault: String,
+    pub host: String,
+    pub cwd: String,
+    pub facets: Vec<String>,
+    pub budget_chars: usize,
+    pub used_chars: usize,
+    pub matched_project: Option<String>,
+    pub ambiguous_matches: Vec<String>,
+    pub constraints: Vec<String>,
+    pub loaded_ids: Vec<String>,
+    pub suppressed_count: usize,
+    pub capabilities: Vec<CapabilityStatus>,
+    pub conflicts: Vec<String>,
+    pub omitted_by_budget: Vec<PreviewItem>,
+    pub missing_required: Vec<MissingRequired>,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ContextSection {
+    pub section: String,
+    pub id: Option<String>,
+    pub path: String,
+    pub authority: Option<String>,
+    pub visual_ref: Option<String>,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ContextOutput {
+    #[serde(flatten)]
+    pub receipt: ContextReceipt,
+    pub sections: Vec<ContextSection>,
+    pub previews: Vec<PreviewItem>,
+}
+
+fn facets_overlap(doc_facets: &[String], active_facets: &[String]) -> bool {
+    if active_facets.is_empty() {
+        return false;
+    }
+    doc_facets
+        .iter()
+        .any(|df| active_facets.iter().any(|af| af.eq_ignore_ascii_case(df)))
+}
+
+fn doc_is_active(doc: &VaultDoc, vault: &Vault) -> bool {
+    if !doc.active() {
+        return false;
+    }
+    if let Some(ref id) = doc.meta.id {
+        if vault.is_suppressed(id) {
+            return false;
+        }
+    }
+    true
+}
+
+fn id_is_unique(vault: &Vault, id: &str) -> bool {
+    vault.id_index.get(id).is_some_and(|v| v.len() == 1)
+}
+
+pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
+    let vault = match Vault::load(&cfg.vault_root, &cfg.vault_config) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("engram: {e}");
+            return Ok(2);
+        }
+    };
+    let cwd_raw = args.get("--cwd").unwrap_or(".");
+    let checkout = inspect(cwd_raw, true)?;
+    let cwd_canon = checkout.cwd.clone();
+    let active_facets: Vec<String> = args
+        .csv("--facets")
+        .into_iter()
+        .map(|s| s.to_ascii_lowercase())
+        .collect();
+    let budget = args
+        .get("--budget")
+        .map(|s| s.parse::<usize>().unwrap_or(cfg.vault_config.budgets.default_context_chars))
+        .unwrap_or(cfg.vault_config.budgets.default_context_chars);
+    let required_ids = args.csv("--require");
+    let do_probe = args.flag("--probe");
+    let strict_caps = args.flag("--strict-caps");
+    let format = args.get("--format").unwrap_or("md");
+
+    let mut used_chars = 0usize;
+    let mut loaded_doc_indices: BTreeSet<usize> = BTreeSet::new();
+    let mut loaded_ids: Vec<String> = Vec::new();
+    let mut loaded_id_set: BTreeSet<String> = BTreeSet::new();
+    let mut incorporated_by_loaded: BTreeSet<String> = BTreeSet::new();
+    let mut omitted_by_budget: Vec<PreviewItem> = Vec::new();
+    let mut warnings: Vec<String> = Vec::new();
+    let mut sections: Vec<ContextSection> = Vec::new();
+
+    for (dup_id, idxs) in &vault.id_index {
+        if idxs.len() > 1 {
+            warnings.push(format!(
+                "duplicate id '{dup_id}' across {} docs (run `engram check`); refusing to treat as unique",
+                idxs.len()
+            ));
+        }
+    }
+
+    let mut add_doc = |section: &str, idx: usize, doc: &VaultDoc, check_visual: bool, warns: &mut Vec<String>| -> bool {
+        if loaded_doc_indices.contains(&idx) {
+            return true;
+        }
+        let body = doc.body();
+        let cost = body.chars().count();
+        if used_chars + cost > budget {
+            omitted_by_budget.push(PreviewItem {
+                id: doc.meta.id.clone(),
+                kind: doc.meta.kind.clone(),
+                path: doc.rel_path.clone(),
+                summary: doc.meta.summary.clone().unwrap_or_default(),
+                read_when: doc.meta.read_when.clone(),
+            });
+            return false;
+        }
+        used_chars += cost;
+        loaded_doc_indices.insert(idx);
+        if let Some(ref id) = doc.meta.id {
+            if id_is_unique(&vault, id) && loaded_id_set.insert(id.clone()) {
+                loaded_ids.push(id.clone());
+                for inc in &doc.meta.incorporates {
+                    incorporated_by_loaded.insert(inc.clone());
+                }
+            }
+        }
+        let mut vr_out = None;
+        if check_visual {
+            if let Some(ref vr) = doc.meta.visual_ref {
+                match visual_ref(&cfg.vault_root, vr, &cfg.vault_config.roles.captures) {
+                    Ok(_) => vr_out = Some(vr.clone()),
+                    Err(e) => {
+                        warns.push(format!("{} visual_ref invalid: {e}", doc.rel_path));
+                        vr_out = Some(format!("{vr} (MISSING)"));
+                    }
+                }
+            }
+        }
+        sections.push(ContextSection {
+            section: section.to_string(),
+            id: doc.meta.id.clone(),
+            path: doc.rel_path.clone(),
+            authority: doc.meta.authority.clone(),
+            visual_ref: vr_out,
+            content: body,
+        });
+        true
+    };
+
+    // 1. Project match & constraints (constraints are NEVER dropped by budget).
+    let (matched_idx, ambiguous_matches) = match match_project(&vault, &checkout) {
+        ProjectMatch::None => (None, Vec::new()),
+        ProjectMatch::Matched(i) => {
+            if doc_is_active(&vault.docs[i], &vault) {
+                (Some(i), Vec::new())
+            } else {
+                (None, Vec::new())
+            }
+        }
+        ProjectMatch::Ambiguous(idxs) => {
+            let names: Vec<String> = idxs
+                .iter()
+                .map(|&i| {
+                    let d = &vault.docs[i];
+                    d.meta.id.clone().unwrap_or_else(|| d.rel_path.clone())
+                })
+                .collect();
+            warnings.push(format!(
+                "ambiguous project match for '{}': {} (refusing to guess)",
+                cwd_canon.display(),
+                names.join(", ")
+            ));
+            (None, names)
+        }
+    };
+
+    let matched_project_id = matched_idx
+        .and_then(|i| vault.docs[i].meta.id.clone())
+        .filter(|id| id_is_unique(&vault, id));
+    let constraints = matched_idx
+        .map(|i| vault.docs[i].meta.constraints.clone())
+        .unwrap_or_default();
+
+    // 2. Active kind: core docs.
+    for (idx, doc) in vault.docs.iter().enumerate() {
+        if doc.meta.kind.as_deref() == Some("core") && doc_is_active(doc, &vault) {
+            add_doc("core", idx, doc, false, &mut warnings);
+        }
+    }
+
+    // 3. Matched project doc + same-directory facet-matched siblings.
+    let mut bound_caps: Vec<String> = Vec::new();
+    let mut bound_applies: Vec<String> = Vec::new();
+    if let Some(pidx) = matched_idx {
+        let pdoc = &vault.docs[pidx];
+        bound_caps = pdoc.meta.requires_cap.clone();
+        bound_applies = pdoc.meta.applies.clone();
+        add_doc("project", pidx, pdoc, true, &mut warnings);
+
+        let parent = Path::new(&pdoc.rel_path).parent();
+        for (idx, doc) in vault.docs.iter().enumerate() {
+            if idx == pidx || Path::new(&doc.rel_path).parent() != parent {
+                continue;
+            }
+            if !doc_is_active(doc, &vault) {
+                continue;
+            }
+            if matches!(
+                doc.meta.kind.as_deref(),
+                Some("atom" | "draft" | "brief" | "project")
+            ) {
+                continue;
+            }
+            let include = active_facets.is_empty()
+                || doc.meta.facets.is_empty()
+                || facets_overlap(&doc.meta.facets, &active_facets);
+            if include {
+                add_doc("project", idx, doc, true, &mut warnings);
+            }
+        }
+    }
+
+    // 4. Bound requires_cap capability docs + Local Capability Resolver.
+    let mut capabilities = Vec::new();
+    let mut seen_caps = BTreeSet::new();
+    for cap_id in &bound_caps {
+        if !seen_caps.insert(cap_id.clone()) {
+            continue;
+        }
+        let cap_idx = vault
+            .id_index
+            .get(cap_id)
+            .filter(|v| v.len() == 1)
+            .map(|v| v[0]);
+        let cap_doc = cap_idx.map(|i| &vault.docs[i]);
+        if let Some(i) = cap_idx {
+            if doc_is_active(&vault.docs[i], &vault) {
+                add_doc("capability", i, &vault.docs[i], true, &mut warnings);
+            } else {
+                warnings.push(format!("bound capability '{cap_id}' doc is inactive or suppressed"));
+            }
+        } else {
+            warnings.push(format!("bound capability '{cap_id}' has no unique capability doc in vault"));
+        }
+        capabilities.push(resolve_capability(
+            cap_id,
+            cap_doc.is_some_and(|d| d.meta.requires_local),
+            cap_doc.map(|d| d.rel_path.clone()),
+            cap_doc.and_then(|d| d.meta.summary.clone()),
+            cfg.capabilities.get(cap_id),
+            do_probe,
+        ));
+    }
+
+    // 5. Bound applies taste/craft docs.
+    for apply_id in &bound_applies {
+        if let Some(idxs) = vault.id_index.get(apply_id) {
+            if idxs.len() == 1 {
+                let doc = &vault.docs[idxs[0]];
+                if doc_is_active(doc, &vault) {
+                    add_doc("applied", idxs[0], doc, true, &mut warnings);
+                } else {
+                    warnings.push(format!("bound guidance '{apply_id}' is inactive or suppressed"));
+                }
+            } else {
+                warnings.push(format!("bound guidance '{apply_id}' matches duplicate IDs"));
+            }
+        } else {
+            warnings.push(format!("bound guidance '{apply_id}' not found in vault"));
+        }
+    }
+
+    // 6. Active non-suppressed atoms matching scope + facets.
+    let mut candidate_atoms: Vec<usize> = Vec::new();
+    let mut suppressed_count = 0usize;
+    for (idx, doc) in vault.docs.iter().enumerate() {
+        if doc.meta.kind.as_deref() != Some("atom") || doc.frontmatter_error.is_some() {
+            continue;
+        }
+        let is_sup = doc.meta.is_inactive()
+            || doc.meta.id.as_deref().is_some_and(|id| vault.is_suppressed(id));
+        if is_sup {
+            suppressed_count += 1;
+            continue;
+        }
+        let Some(ref scope) = doc.meta.scope else {
+            continue;
+        };
+        let is_repo_match = matched_project_id
+            .as_deref()
+            .is_some_and(|pid| scope == &format!("repo:{pid}"));
+        let is_cap_match = bound_caps
+            .iter()
+            .any(|cid| scope == &format!("cap:{cid}"));
+        let is_global = scope == "global";
+        if !(is_repo_match || is_cap_match || is_global) {
+            continue;
+        }
+        let facet_match = if active_facets.is_empty() {
+            true
+        } else if is_repo_match || is_cap_match {
+            doc.meta.facets.is_empty() || facets_overlap(&doc.meta.facets, &active_facets)
+        } else {
+            facets_overlap(&doc.meta.facets, &active_facets)
+        };
+        if facet_match {
+            candidate_atoms.push(idx);
+        }
+    }
+
+    candidate_atoms.sort_by(|&a, &b| {
+        let da = &vault.docs[a];
+        let db = &vault.docs[b];
+        let rank = |d: &VaultDoc| match d.meta.authority.as_deref() {
+            Some("user-confirmed") => 0u8,
+            _ => 1u8,
+        };
+        rank(da)
+            .cmp(&rank(db))
+            .then_with(|| db.meta.created.cmp(&da.meta.created))
+            .then_with(|| da.meta.id.cmp(&db.meta.id))
+    });
+
+    let mut loaded_atom_indices = Vec::new();
+    for idx in candidate_atoms {
+        if add_doc("atom", idx, &vault.docs[idx], true, &mut warnings) {
+            loaded_atom_indices.push(idx);
+        }
+    }
+
+    // Conflict detection among loaded active atoms (never drops either record).
+    let mut conflicts = Vec::new();
+    for i in 0..loaded_atom_indices.len() {
+        for j in (i + 1)..loaded_atom_indices.len() {
+            let da = &vault.docs[loaded_atom_indices[i]];
+            let db = &vault.docs[loaded_atom_indices[j]];
+            if da.meta.scope == db.meta.scope && da.meta.category == db.meta.category {
+                let overlap = (da.meta.facets.is_empty() && db.meta.facets.is_empty())
+                    || da
+                        .meta
+                        .facets
+                        .iter()
+                        .any(|fa| db.meta.facets.iter().any(|fb| fa.eq_ignore_ascii_case(fb)));
+                if overlap {
+                    let ida = da.meta.id.as_deref().unwrap_or(&da.rel_path);
+                    let idb = db.meta.id.as_deref().unwrap_or(&db.rel_path);
+                    conflicts.push(format!(
+                        "potential conflict ({} / {}): {} [{}] vs {} [{}]",
+                        da.meta.scope.as_deref().unwrap_or(""),
+                        da.meta.category.as_deref().unwrap_or(""),
+                        ida,
+                        da.meta.authority.as_deref().unwrap_or(""),
+                        idb,
+                        db.meta.authority.as_deref().unwrap_or("")
+                    ));
+                }
+            }
+        }
+    }
+
+    // 7. Preview-only list for other facet-matched taste/capability/craft docs.
+    let mut previews = Vec::new();
+    if !active_facets.is_empty() {
+        for (idx, doc) in vault.docs.iter().enumerate() {
+            if loaded_doc_indices.contains(&idx) || !doc_is_active(doc, &vault) {
+                continue;
+            }
+            if !matches!(
+                doc.meta.kind.as_deref(),
+                Some("taste" | "capability" | "craft")
+            ) {
+                continue;
+            }
+            if facets_overlap(&doc.meta.facets, &active_facets) {
+                previews.push(PreviewItem {
+                    id: doc.meta.id.clone(),
+                    kind: doc.meta.kind.clone(),
+                    path: doc.rel_path.clone(),
+                    summary: doc.meta.summary.clone().unwrap_or_default(),
+                    read_when: doc.meta.read_when.clone(),
+                });
+            }
+        }
+    }
+
+    // Verify --require IDs (duplicate IDs NEVER satisfy --require).
+    let mut missing_required = Vec::new();
+    let mut seen_req = BTreeSet::new();
+    for req_id in &required_ids {
+        if !seen_req.insert(req_id.clone()) {
+            continue;
+        }
+        if vault.id_index.get(req_id).is_some_and(|v| v.len() > 1) {
+            missing_required.push(MissingRequired {
+                id: req_id.clone(),
+                reason: "ambiguous_duplicate_id".to_string(),
+            });
+            continue;
+        }
+        if loaded_id_set.contains(req_id) || incorporated_by_loaded.contains(req_id) {
+            continue;
+        }
+        let reason = if let Some(owners) = vault.incorporated_by.get(req_id) {
+            format!("incorporated_by_unloaded: {}", owners.join(", "))
+        } else if let Some(owners) = vault.superseded_by.get(req_id) {
+            format!("superseded_by: {}", owners.join(", "))
+        } else if omitted_by_budget
+            .iter()
+            .any(|item| item.id.as_deref() == Some(req_id.as_str()))
+        {
+            "omitted_by_budget".to_string()
+        } else if let Some(idxs) = vault.id_index.get(req_id) {
+            let doc = &vault.docs[idxs[0]];
+            if doc.meta.is_inactive() {
+                format!(
+                    "inactive_status: {}",
+                    doc.meta.status.as_deref().unwrap_or("inactive")
+                )
+            } else {
+                "out_of_scope_or_facet".to_string()
+            }
+        } else {
+            "not_found_in_vault".to_string()
+        };
+        missing_required.push(MissingRequired {
+            id: req_id.clone(),
+            reason,
+        });
+    }
+
+    let cap_failed = strict_caps
+        && capabilities
+            .iter()
+            .any(|c| matches!(c.status.as_str(), "UNRESOLVED_CAPABILITY" | "PROBE_FAILED"));
+
+    let receipt = ContextReceipt {
+        vault: cfg.vault_root.display().to_string(),
+        host: cfg.host.clone(),
+        cwd: cwd_canon.display().to_string(),
+        facets: active_facets,
+        budget_chars: budget,
+        used_chars,
+        matched_project: matched_project_id,
+        ambiguous_matches,
+        constraints,
+        loaded_ids,
+        suppressed_count,
+        capabilities,
+        conflicts,
+        omitted_by_budget,
+        missing_required,
+        warnings,
+    };
+
+    let output = ContextOutput {
+        receipt,
+        sections,
+        previews,
+    };
+
+    if format == "json" {
+        let json = serde_json::to_string_pretty(&output)
+            .map_err(|e| format!("failed to serialize context JSON: {e}"))?;
+        println!("{json}");
+    } else {
+        print!("{}", format_markdown(&output));
+    }
+
+    if !output.receipt.missing_required.is_empty() {
+        Ok(3)
+    } else if cap_failed {
+        Ok(4)
+    } else {
+        Ok(0)
+    }
+}
+
+fn format_markdown(out: &ContextOutput) -> String {
+    let r = &out.receipt;
+    let mut s = String::new();
+    s.push_str("## Context Receipt\n\n");
+    s.push_str(&format!("- host: `{}`\n", r.host));
+    s.push_str(&format!("- cwd: `{}`\n", r.cwd));
+    s.push_str(&format!(
+        "- matched_project: `{}`\n",
+        r.matched_project.as_deref().unwrap_or("none")
+    ));
+    if !r.ambiguous_matches.is_empty() {
+        s.push_str(&format!(
+            "- ambiguous_matches: {}\n",
+            r.ambiguous_matches.join(", ")
+        ));
+    }
+    s.push_str(&format!(
+        "- facets: {}\n",
+        if r.facets.is_empty() {
+            "all".to_string()
+        } else {
+            r.facets.join(", ")
+        }
+    ));
+    s.push_str(&format!(
+        "- budget: {} / {} chars\n",
+        r.used_chars, r.budget_chars
+    ));
+    s.push_str(&format!(
+        "- loaded_ids: {}\n",
+        if r.loaded_ids.is_empty() {
+            "none".to_string()
+        } else {
+            r.loaded_ids.join(", ")
+        }
+    ));
+    s.push_str(&format!("- suppressed_count: {}\n", r.suppressed_count));
+
+    if !r.capabilities.is_empty() {
+        s.push_str("- capabilities:\n");
+        for cap in &r.capabilities {
+            s.push_str(&format!("  - `{}`: **{}**", cap.id, cap.status));
+            if let Some(ref probe_out) = cap.probe_output {
+                if !probe_out.is_empty() {
+                    s.push_str(&format!(" ({probe_out})"));
+                }
+            }
+            s.push('\n');
+        }
+    }
+    for m in &r.missing_required {
+        s.push_str(&format!(
+            "- MISSING_REQUIRED_RECORD: `{}` ({})\n",
+            m.id, m.reason
+        ));
+    }
+    for c in &r.conflicts {
+        s.push_str(&format!("- CONFLICT: {c}\n"));
+    }
+    for o in &r.omitted_by_budget {
+        s.push_str(&format!(
+            "- omitted_by_budget: `{}` ({})\n",
+            o.id.as_deref().unwrap_or(&o.path),
+            o.path
+        ));
+    }
+    for w in &r.warnings {
+        s.push_str(&format!("- WARN: {w}\n"));
+    }
+
+    if !r.constraints.is_empty() {
+        s.push_str("\n## Constraints (Always Active)\n\n");
+        for c in &r.constraints {
+            s.push_str(&format!("- {c}\n"));
+        }
+    }
+
+    if !r.capabilities.is_empty() {
+        s.push_str("\n## Local Capability Bindings\n\n");
+        for cap in &r.capabilities {
+            s.push_str(&format!("### `{}` — {}\n", cap.id, cap.status));
+            if let Some(ref desc) = cap.description {
+                s.push_str(&format!("- description: {desc}\n"));
+            }
+            if let Some(ref host) = cap.host {
+                s.push_str(&format!("- host: `{host}`\n"));
+            }
+            for (k, v) in &cap.meta {
+                s.push_str(&format!("- {k}: `{v}`\n"));
+            }
+            if let Some(ref probe_out) = cap.probe_output {
+                if !probe_out.is_empty() {
+                    s.push_str(&format!("- probe_output: `{probe_out}`\n"));
+                }
+            }
+            s.push('\n');
+        }
+    }
+
+    for sec in &out.sections {
+        let label = sec.id.as_deref().unwrap_or(&sec.path);
+        let auth = sec
+            .authority
+            .as_deref()
+            .map(|a| format!(" [{a}]"))
+            .unwrap_or_default();
+        s.push_str(&format!("\n## [{}] {label}{auth}\n", sec.section));
+        s.push_str(&format!("_path: `{}`_\n", sec.path));
+        if let Some(ref vr) = sec.visual_ref {
+            s.push_str(&format!("_visual_ref: `{vr}`_\n"));
+        }
+        s.push('\n');
+        s.push_str(sec.content.trim());
+        s.push('\n');
+    }
+
+    if !out.previews.is_empty() {
+        s.push_str("\n## Candidate Previews (Not Loaded)\n\n");
+        for p in &out.previews {
+            let id = p.id.as_deref().unwrap_or("-");
+            s.push_str(&format!(
+                "- `{id}` (`{}`): {} — `{}`\n",
+                p.kind.as_deref().unwrap_or("doc"),
+                p.summary,
+                p.path
+            ));
+        }
+    }
+
+    s
+}

@@ -1,0 +1,179 @@
+use crate::cli::Args;
+use crate::config::expand_path_vars;
+use crate::Result;
+use std::fs;
+use std::path::Path;
+
+const DEFAULT_ENGRAM_TOML: &str = r#"version = 1
+
+[roles]
+atoms = "00-inbox/atoms"
+captures = "00-inbox/captures"
+me = "10-me"
+env = "20-env"
+craft = "30-craft"
+projects = "40-projects"
+workbench = "50-workbench"
+archive = "90-archive"
+assets = "99-assets"
+
+[ignore]
+dirs = [".obsidian", ".trash", ".git", "00-inbox/captures", "90-archive", "99-assets"]
+
+[budgets]
+core_lines = 120
+doc_lines = 150
+atom_lines = 60
+frontmatter_lines = 20
+default_context_chars = 12000
+"#;
+
+const DEFAULT_AGENTS_MD: &str = r#"# Personal Knowledge Vault (`engram`)
+
+This directory is a local personal knowledge vault managed by `engram`. Users may keep it local-only or sync it across devices via any sync tool; to every agent harness, it is simply an additional managed local directory.
+
+## Hard Boundaries
+
+- **No Git at vault root**: Do not run `git init` inside this directory unless explicitly asked.
+- **Captures are private**: Never scan, list, or read `00-inbox/captures/` unless the user explicitly names a specific file.
+- **No secrets or machine-private bindings in vault**: Store machine-specific local host/container bindings in `~/.config/engram/config.toml` (outside any synced vault).
+- **Curated notes are protected**: Treat `10-me/`, `20-env/`, `30-craft/`, and `40-projects/` as read-only unless the user explicitly asks to edit them or confirms a distillation pass.
+- **No recursive link traversal**: Ordinary Markdown links in note bodies are for human discovery ONLY. Never automatically traverse linked notes into agent context. Expand context only via explicit frontmatter bindings (`requires_cap`, `applies`, `visual_ref`) or matched `read_when` triggers.
+- **Code belongs in repos**: Product specs and transient git progress live in code repositories, not duplicated here.
+
+## Primary CLI Workflow
+
+- Load context: `engram context --cwd <repo-path> --facets <ui,review,verify,cua,code,...> [--require <obs-id>] [--probe] [--strict-caps]`
+- Capture observation: `engram capture --category <feedback|taste|pitfall|env|decision> --authority <user-confirmed|agent-inferred> --scope <global|repo:<id>|cap:<id>> --summary "<one-liner>" --facets <csv>`
+- Validate vault: `engram check --strict`
+
+## Manual Fallback (when `engram` is unavailable)
+
+1. If `10-me/CORE.md` exists, read it first.
+2. Preview at most 20 lines of YAML frontmatter (`summary`, `read_when`) before reading deeper notes:
+   ```sh
+   awk 'NR==1 && $0!="---"{exit} NR<=20{print} NR>1 && $0=="---"{exit}' <candidate.md>
+   ```
+3. Check `00-inbox/atoms/` for recent `user-confirmed` notes matching the active scope/facets before review or verification.
+
+## Format Conventions
+
+- Lowercase ASCII names with hyphens; standard relative Markdown links (`[label](../path/file.md)`).
+- Machine-bound notes carry a stable frontmatter `id:` so moving files never breaks bindings.
+"#;
+
+const OBSIDIAN_APP_JSON: &str = r#"{
+  "trashOption": "local",
+  "alwaysUpdateLinks": true,
+  "useMarkdownLinks": true,
+  "newLinkFormat": "relative"
+}
+"#;
+
+const ROLE_DIRS: &[&str] = &[
+    "00-inbox/atoms",
+    "00-inbox/captures",
+    "10-me",
+    "20-env",
+    "30-craft",
+    "40-projects",
+    "50-workbench/briefs",
+    "50-workbench/drafts",
+    "90-archive",
+    "99-assets",
+];
+
+pub(crate) fn run(args: &Args) -> Result<u8> {
+    let raw_target = args.get("--target").ok_or("missing --target")?;
+    let target_str = expand_path_vars(raw_target);
+    let target = Path::new(&target_str);
+    let allow_nonempty = args.flag("--allow-nonempty");
+    let obsidian = args.flag("--obsidian");
+
+    if target.exists() {
+        if !target.is_dir() {
+            return Err(format!("target '{}' exists and is not a directory", target.display()));
+        }
+        let is_nonempty = fs::read_dir(target)
+            .map_err(|e| format!("failed to inspect '{}': {e}", target.display()))?
+            .next()
+            .is_some();
+        if is_nonempty && !allow_nonempty {
+            return Err(format!(
+                "target directory '{}' is not empty (pass --allow-nonempty to merge without overwriting)",
+                target.display()
+            ));
+        }
+    } else {
+        fs::create_dir_all(target)
+            .map_err(|e| format!("failed to create '{}': {e}", target.display()))?;
+    }
+
+    for rel in ROLE_DIRS {
+        let dir = target.join(rel);
+        if let Ok(meta) = fs::symlink_metadata(&dir) {
+            if meta.file_type().is_symlink() || !meta.is_dir() {
+                return Err(format!("refusing to use unsafe directory path: {}", dir.display()));
+            }
+        } else {
+            fs::create_dir_all(&dir)
+                .map_err(|e| format!("failed to create '{}': {e}", dir.display()))?;
+        }
+    }
+
+    let mut created = Vec::new();
+    let mut skipped = Vec::new();
+    for (rel, content) in [
+        ("engram.toml", DEFAULT_ENGRAM_TOML),
+        ("AGENTS.md", DEFAULT_AGENTS_MD),
+        ("CLAUDE.md", "@AGENTS.md\n"),
+        ("GEMINI.md", "@AGENTS.md\n"),
+    ] {
+        write_if_missing(target, rel, content, &mut created, &mut skipped)?;
+    }
+
+    if obsidian {
+        let obs_dir = target.join(".obsidian");
+        if let Ok(meta) = fs::symlink_metadata(&obs_dir) {
+            if meta.file_type().is_symlink() || !meta.is_dir() {
+                return Err(format!("refusing to write through unsafe '.obsidian' path: {}", obs_dir.display()));
+            }
+        } else {
+            fs::create_dir_all(&obs_dir)
+                .map_err(|e| format!("failed to create '{}': {e}", obs_dir.display()))?;
+        }
+        write_if_missing(target, ".obsidian/app.json", OBSIDIAN_APP_JSON, &mut created, &mut skipped)?;
+    }
+
+    println!("initialized vault: {}", target.display());
+    if !created.is_empty() {
+        println!("created: {}", created.join(", "));
+    }
+    if !skipped.is_empty() {
+        println!("preserved existing: {}", skipped.join(", "));
+    }
+    Ok(0)
+}
+
+fn write_if_missing(
+    root: &Path,
+    rel: &str,
+    content: &str,
+    created: &mut Vec<String>,
+    skipped: &mut Vec<String>,
+) -> Result<()> {
+    use std::io::Write;
+    let dest = root.join(rel);
+    match fs::OpenOptions::new().write(true).create_new(true).open(&dest) {
+        Ok(mut f) => {
+            f.write_all(content.as_bytes())
+                .map_err(|e| format!("failed to write '{}': {e}", dest.display()))?;
+            created.push(rel.to_string());
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            skipped.push(rel.to_string());
+        }
+        Err(e) => return Err(format!("failed to create '{}': {e}", dest.display())),
+    }
+    Ok(())
+}
