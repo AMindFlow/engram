@@ -166,6 +166,8 @@ fn collect_active_docs_by_dir<'a>(
 /// for every required managed `INDEX.md` path (excluding the static root `INDEX.md`).
 pub(crate) fn expected_indexes(vault: &Vault, cfg: &VaultConfig) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
+    let is_zh = is_chinese_lang(extract_global_vault_language(&vault.root_files).as_deref());
+    let idx_label = if is_zh { "目录" } else { "index" };
     let (by_dir, dirs_with_active) = collect_active_docs_by_dir(vault, cfg);
     let roles = curated_roles(cfg);
     let projects_dir = norm_rel(&cfg.roles.projects);
@@ -243,7 +245,7 @@ pub(crate) fn expected_indexes(vault: &Vault, cfg: &VaultConfig) -> BTreeMap<Str
                     };
                     if has_proj_index {
                         let idx_dest = encode_md_destination(&format!("{slug}/INDEX.md"));
-                        line.push_str(&format!(" · [index]({idx_dest})"));
+                        line.push_str(&format!(" · [{idx_label}]({idx_dest})"));
                     }
                     lines.push(line);
                 } else if has_proj_index {

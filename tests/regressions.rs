@@ -2368,3 +2368,43 @@ fn opt_pass_15_scaffold_localization_and_slugless_core() {
     assert!(fs::read_to_string(vault.join("INDEX.md")).unwrap().contains("# 知识库总索引"), "TBD must never silently revert Chinese scaffold");
     assert_eq!(f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap().status.code(), Some(0));
 }
+
+#[test]
+fn opt_pass_16_localized_index_link_labels() {
+    let f = TempFixture::new();
+    let vault = f.0.join("vault");
+    let cfg = f.0.join("cfg.toml");
+    assert!(f.cli().args(["init", "--target", vault.to_str().unwrap(), "--obsidian"]).output().unwrap().status.success());
+    fs::write(&cfg, format!("host = \"h16\"\ndefault_vault = {:?}\n", vault.to_str().unwrap())).unwrap();
+
+    assert!(f.cli().args(["bind", "proj-x", "--type", "infra", "--config", cfg.to_str().unwrap(), "--doc-lang", "中文", "--summary", "项目 X"]).output().unwrap().status.success());
+    assert!(f.cli().args(["new", "note", "proj-x/verification", "--config", cfg.to_str().unwrap(), "--read-when", "验收项目 X", "--summary", "验收说明", "--body", "仅限本项目。"]).output().unwrap().status.success());
+
+    // 1. TBD uses [index].
+    let proj_idx_tbd = fs::read_to_string(vault.join("40-projects/INDEX.md")).unwrap();
+    assert!(proj_idx_tbd.contains("· [index](proj-x/INDEX.md)"), "{proj_idx_tbd}");
+    assert_eq!(f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap().status.code(), Some(0));
+
+    // 2. Switching AGENTS.md to 简体中文 triggers drift warning until `engram index` updates label to [目录].
+    let placeholder = "TBD (confirm with the user after installing engram and before writing the first global vault note, then replace TBD here with the agreed language, e.g., 中文 or English).";
+    let agents = fs::read_to_string(vault.join("AGENTS.md")).unwrap();
+    fs::write(vault.join("AGENTS.md"), agents.replace(placeholder, "简体中文")).unwrap();
+    let drift = f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert_eq!(drift.status.code(), Some(1), "{drift:?}");
+    assert!(String::from_utf8_lossy(&drift.stdout).contains("40-projects/INDEX.md: INDEX.md is out of sync"), "{drift:?}");
+
+    assert!(f.cli().args(["index", "--config", cfg.to_str().unwrap()]).output().unwrap().status.success());
+    let proj_idx_zh = fs::read_to_string(vault.join("40-projects/INDEX.md")).unwrap();
+    assert!(proj_idx_zh.contains("· [目录](proj-x/INDEX.md)"), "{proj_idx_zh}");
+    assert!(!proj_idx_zh.contains("· [index]"), "{proj_idx_zh}");
+    assert_eq!(f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap().status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&f.cli().args(["index", "--config", cfg.to_str().unwrap()]).output().unwrap().stdout).contains("up to date"));
+
+    // 3. Switching back to English restores [index].
+    let agents_en = fs::read_to_string(vault.join("AGENTS.md")).unwrap().replace("简体中文", "English");
+    fs::write(vault.join("AGENTS.md"), agents_en).unwrap();
+    assert!(f.cli().args(["index", "--config", cfg.to_str().unwrap()]).output().unwrap().status.success());
+    let proj_idx_en = fs::read_to_string(vault.join("40-projects/INDEX.md")).unwrap();
+    assert!(proj_idx_en.contains("· [index](proj-x/INDEX.md)"), "{proj_idx_en}");
+    assert_eq!(f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap().status.code(), Some(0));
+}

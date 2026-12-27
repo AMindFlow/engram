@@ -73,7 +73,7 @@ Materialize slots ONLY when real evidence exists (never create hollow stub files
    ```sh
    engram bind <slug> [--cwd <repo-path>] [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"] [--doc-lang "<language>"] [--summary "<label <=100 chars>"] [--notes "<text>" | --body-file <path>] [--update]
    ```
-   - Prefer `--update` to preserve custom prose outside `<!-- engram:bindings:start/end -->`. Start `--notes`/`--body-file` at `##` (no duplicate H1). Do not repeat links already listed in the bindings block inside body prose. As project scope expands, refresh `summary` with `bind --update --summary` including key search nouns/aliases so `40-projects/INDEX.md` stays searchable. Keep overview owner-facing and current (goal, outcomes, decisions, dated open gaps — keep DB foreign keys, HTTP codes, CSS rules, RFC headers, and test commands in the repo).
+   - Prefer `--update` to preserve custom prose outside `<!-- engram:bindings:start/end -->`. Start `--notes`/`--body-file` at `##` (no duplicate H1). Do not repeat links already listed in the bindings block inside body prose. As project scope expands, refresh `summary` with `bind --update --summary` including key search nouns/aliases so `40-projects/INDEX.md` stays searchable. Keep overview owner-facing and current (goal, outcomes, decisions, dated open gaps — keep DB foreign keys, HTTP codes, CSS rules, RFC headers, test commands, one-off test counts, and fixture IDs in repo or QA records; distinguish scripted, simulated, agent-verified, and owner-tested results accurately).
 
 5. **Maintain indexes, inspect inbox & validate**:
    ```sh
@@ -86,7 +86,7 @@ Materialize slots ONLY when real evidence exists (never create hollow stub files
 ## 6. Revision, Distillation & Retirement Lifecycle
 
 - **Scope-bound in-place revision**: Explicit user correction authorizes minimal in-place revision of superseded clauses within the same scope (move conditional rules out of `CORE.md` into `10-me/<topic>.md` with `read_when`). Always verify `summary:` matches the body's subject and current stage.
-- **Task wrap-up upkeep**: If new memories were added or `inbox_pending > 0`, silently run `engram inbox` and triage only items with clear evidence. Retire obsolete or repo-only atoms with `status: archived` (no delete by default).
+- **Task wrap-up upkeep**: If new memories were added or `inbox_pending > 0`, silently run `engram inbox` and triage only items with clear evidence. After a verified fix or substantial rework (at wrap-up or before handoff), consider a `30-craft/` note ONLY when execution confirmed the solution, an unexpected failure exposed a non-trivial mechanism, and the lesson stays actionable in an unrelated project with trigger/mechanism/fix/verification preserved (otherwise skip silently — never enforce a quota). Retire obsolete or repo-only atoms with `status: archived` (no delete by default).
 - **Receipt honesty**: `conflicts=0`, `check=0`, and `inbox=0` verify deterministic structure only, not natural-language consistency.
 
 ## 7. Silent Chat Etiquette & Hard Boundaries
