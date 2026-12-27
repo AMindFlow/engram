@@ -2306,3 +2306,65 @@ fn opt_pass_14_routing_indexes_read_when_and_progressive_context() {
     assert!(f.cli().args(["index", "--config", cfg.to_str().unwrap()]).output().unwrap().status.success());
     assert_eq!(f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap().status.code(), Some(0));
 }
+
+#[test]
+fn opt_pass_15_scaffold_localization_and_slugless_core() {
+    let f = TempFixture::new();
+    let vault = f.0.join("vault");
+    let cfg = f.0.join("cfg.toml");
+    assert!(f.cli().args(["init", "--target", vault.to_str().unwrap(), "--obsidian"]).output().unwrap().status.success());
+    fs::write(&cfg, format!("host = \"h15\"\ndefault_vault = {:?}\n", vault.to_str().unwrap())).unwrap();
+
+    // 1. Slugless `engram new core --summary ...` works; other kinds still require slug.
+    let nc = f.cli().args(["new", "core", "--config", cfg.to_str().unwrap(), "--summary", "核心档案", "--body", "## Identity & Role\n测试。\n"]).output().unwrap();
+    assert_eq!(nc.status.code(), Some(0), "{nc:?}");
+    assert!(vault.join("10-me/CORE.md").is_file());
+    assert_eq!(f.cli().args(["new", "taste", "--config", cfg.to_str().unwrap(), "--read-when", "ui", "--summary", "missing slug"]).output().unwrap().status.code(), Some(2));
+    assert_eq!(f.cli().args(["new", "capability", "--config", cfg.to_str().unwrap(), "--read-when", "env", "--summary", "missing slug"]).output().unwrap().status.code(), Some(2));
+
+    // 2. While language is TBD, `engram index` keeps untouched English scaffolds untouched.
+    assert!(f.cli().args(["index", "--config", cfg.to_str().unwrap()]).output().unwrap().status.success());
+    let root_tbd = fs::read_to_string(vault.join("INDEX.md")).unwrap();
+    let me_tbd = fs::read_to_string(vault.join("10-me/INDEX.md")).unwrap();
+    assert!(root_tbd.contains("# Vault Index"), "{root_tbd}");
+    assert!(me_tbd.contains("# Profile & Taste"), "{me_tbd}");
+
+    // 3. Customize 1 byte in 30-craft/INDEX.md suffix, confirm Chinese in AGENTS.md, then run `engram index`.
+    let craft_orig = fs::read_to_string(vault.join("30-craft/INDEX.md")).unwrap();
+    fs::write(vault.join("30-craft/INDEX.md"), format!("{craft_orig}\n ")).unwrap();
+    let agents = fs::read_to_string(vault.join("AGENTS.md")).unwrap();
+    let placeholder = "TBD (confirm with the user after installing engram and before writing the first global vault note, then replace TBD here with the agreed language, e.g., 中文 or English).";
+    fs::write(vault.join("AGENTS.md"), agents.replace(placeholder, "简体中文")).unwrap();
+
+    let idx_zh = f.cli().args(["index", "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert_eq!(idx_zh.status.code(), Some(0), "{idx_zh:?}");
+    let root_zh = fs::read_to_string(vault.join("INDEX.md")).unwrap();
+    let me_zh = fs::read_to_string(vault.join("10-me/INDEX.md")).unwrap();
+    let env_zh = fs::read_to_string(vault.join("20-env/INDEX.md")).unwrap();
+    let craft_after = fs::read_to_string(vault.join("30-craft/INDEX.md")).unwrap();
+    assert!(root_zh.contains("# 知识库总索引"), "{root_zh}");
+    assert!(me_zh.contains("# 个人与偏好") && me_zh.contains("[CORE](CORE.md)"), "{me_zh}");
+    assert!(env_zh.contains("# 本机与工具环境"), "{env_zh}");
+    assert!(craft_after.contains("# Reusable Craft"), "customized suffix must preserve English scaffold: {craft_after}");
+
+    // Idempotent second run reports up to date.
+    let idx_idem = f.cli().args(["index", "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert!(String::from_utf8_lossy(&idx_idem.stdout).contains("up to date"), "{idx_idem:?}");
+
+    // 4. Switching confirmed language back to English localizes untouched Chinese scaffolds cleanly (not when TBD).
+    let agents_en = fs::read_to_string(vault.join("AGENTS.md")).unwrap().replace("简体中文", "English");
+    fs::write(vault.join("AGENTS.md"), agents_en).unwrap();
+    assert!(f.cli().args(["index", "--config", cfg.to_str().unwrap()]).output().unwrap().status.success());
+    assert!(fs::read_to_string(vault.join("INDEX.md")).unwrap().contains("# Vault Index"));
+    assert!(fs::read_to_string(vault.join("10-me/INDEX.md")).unwrap().contains("# Profile & Taste"));
+
+    // Confirm TBD preserves untouched Chinese scaffold (write Chinese scaffold first, revert AGENTS.md to TBD).
+    let agents_zh2 = fs::read_to_string(vault.join("AGENTS.md")).unwrap().replace("English", "简体中文");
+    fs::write(vault.join("AGENTS.md"), agents_zh2).unwrap();
+    assert!(f.cli().args(["index", "--config", cfg.to_str().unwrap()]).output().unwrap().status.success());
+    let agents_tbd = fs::read_to_string(vault.join("AGENTS.md")).unwrap().replace("简体中文", placeholder);
+    fs::write(vault.join("AGENTS.md"), agents_tbd).unwrap();
+    assert!(f.cli().args(["index", "--config", cfg.to_str().unwrap()]).output().unwrap().status.success());
+    assert!(fs::read_to_string(vault.join("INDEX.md")).unwrap().contains("# 知识库总索引"), "TBD must never silently revert Chinese scaffold");
+    assert_eq!(f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap().status.code(), Some(0));
+}

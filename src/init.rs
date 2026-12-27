@@ -65,7 +65,7 @@ Apply these 5 checks before writing any note:
 - Route by meaning: `10-me/`, `20-env/`, `30-craft/`, `40-projects/<slug>/`.
 - Use `scope: global` only if still applicable AND worth loading by default in an unrelated project.
 - `user-confirmed` covers explicit user statements only. Agent choices -> `agent-inferred` or skip.
-- **Evidence-bounded writing & reading**: Never widen a note's scope or constraint strength beyond the user's evidence ("can work offline" != "always offline"; "has Python 3" != "system Python 3 only"; one project's CSP/API ban != a host rule). Treat loaded memories as contextual evidence: the active project's explicit requirements always take precedence.
+- **Evidence-bounded writing & reading**: Never widen a note's scope or constraint strength beyond the user's evidence ("can work offline" != "always offline"; "has Python 3" != "system Python 3 only"; one project's CSP/API ban != a host rule). Preserve conditionality and certainty (do not turn "decide later per project" into a rigid mandate, and distinguish assistant checks, user QA, and unverified real-device gaps). Treat loaded memories as contextual evidence: the active project's explicit requirements always take precedence.
 - **Read vs discovery**: `summary:` lines, `INDEX.md` entries, and `Available to Read` are discovery pointers ONLY — read the full source note before applying any constraint. Verify `summary:` matches the body's subject and current stage.
 - **Receipt honesty**: `conflicts=0`, `check=0`, and `inbox=0` verify deterministic structure only — never treat them as proof of natural-language consistency.
 

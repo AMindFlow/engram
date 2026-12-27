@@ -470,12 +470,65 @@ pub(crate) fn sync_vault_indexes(cfg: &ResolvedConfig) -> Result<Vec<String>> {
     sync_vault_indexes_with_protected(cfg, None)
 }
 
+fn split_exact_index_markers(existing: &str) -> Result<Option<(&str, &str, &str)>> {
+    let lines: Vec<String> = existing
+        .split('\n')
+        .map(|l| l.strip_suffix('\r').unwrap_or(l).to_string())
+        .collect();
+    let Some((start, end)) = find_index_marker_pair(&lines)? else {
+        return Ok(None);
+    };
+    let mut offsets = Vec::with_capacity(lines.len() + 1);
+    offsets.push(0usize);
+    for (i, byte) in existing.bytes().enumerate() {
+        if byte == b'\n' {
+            offsets.push(i + 1);
+        }
+    }
+    let start_pos = offsets[start];
+    let inner_start = offsets.get(start + 1).copied().unwrap_or(existing.len());
+    let end_line_start = offsets[end];
+    let end_line_end = offsets.get(end + 1).copied().unwrap_or(existing.len());
+    Ok(Some((
+        &existing[..start_pos],
+        &existing[inner_start..end_line_start],
+        &existing[end_line_end..],
+    )))
+}
+
+fn maybe_localize_scaffold(
+    existing: &str,
+    dir: &str,
+    cfg: &VaultConfig,
+    target_is_zh: bool,
+) -> Result<Option<String>> {
+    let Some((prefix, inner, suffix)) = split_exact_index_markers(existing)? else {
+        return Ok(None);
+    };
+    let other_scaffold = domain_index_scaffold(dir, cfg, !target_is_zh);
+    let Some((other_prefix, _, other_suffix)) = split_exact_index_markers(&other_scaffold)? else {
+        return Ok(None);
+    };
+    if prefix == other_prefix && suffix == other_suffix {
+        let target_scaffold = domain_index_scaffold(dir, cfg, target_is_zh);
+        let Some((target_prefix, _, target_suffix)) = split_exact_index_markers(&target_scaffold)? else {
+            return Ok(None);
+        };
+        return Ok(Some(format!(
+            "{target_prefix}{INDEX_START}\n{inner}{INDEX_END}\n{target_suffix}"
+        )));
+    }
+    Ok(None)
+}
+
 pub(crate) fn sync_vault_indexes_with_protected(
     cfg: &ResolvedConfig,
     protected: Option<&Path>,
 ) -> Result<Vec<String>> {
     let vault = Vault::load(&cfg.vault_root, &cfg.vault_config)?;
-    let is_zh = is_chinese_lang(extract_global_vault_language(&vault.root_files).as_deref());
+    let global_lang = extract_global_vault_language(&vault.root_files);
+    let is_zh = is_chinese_lang(global_lang.as_deref());
+    let lang_confirmed = global_lang.is_some();
     let expected = expected_indexes(&vault, &cfg.vault_config);
     let mut updated = Vec::new();
     let canon_root = cfg
@@ -494,13 +547,26 @@ pub(crate) fn sync_vault_indexes_with_protected(
         canon_root.starts_with(prot) || parent_canon.starts_with(prot)
     };
 
-    // Ensure root INDEX.md exists without overwriting human edits.
+    // Ensure root INDEX.md exists; localize ONLY when language is confirmed and file matches untouched default byte-for-byte.
     let root_rel = Path::new("INDEX.md");
-    if !is_protected(root_rel) && !check_safe_existing_file(&cfg.vault_root, root_rel)? {
-        let root_content = root_index_content(&cfg.vault_config, is_zh);
-        validate_text_field("generated INDEX.md", &root_content)?;
-        write_doc(&cfg.vault_root, root_rel, "index", &root_content, false, protected)?;
-        updated.push("INDEX.md".to_string());
+    if !is_protected(root_rel) {
+        let root_exists = check_safe_existing_file(&cfg.vault_root, root_rel)?;
+        if !root_exists {
+            let root_content = root_index_content(&cfg.vault_config, is_zh);
+            validate_text_field("generated INDEX.md", &root_content)?;
+            write_doc(&cfg.vault_root, root_rel, "index", &root_content, false, protected)?;
+            updated.push("INDEX.md".to_string());
+        } else if lang_confirmed {
+            let existing = fs::read_to_string(cfg.vault_root.join(root_rel))
+                .map_err(|e| format!("failed to read 'INDEX.md': {e}"))?;
+            let other_default = root_index_content(&cfg.vault_config, !is_zh);
+            if existing == other_default {
+                let target_default = root_index_content(&cfg.vault_config, is_zh);
+                validate_text_field("generated INDEX.md", &target_default)?;
+                write_doc(&cfg.vault_root, root_rel, "index", &target_default, true, protected)?;
+                updated.push("INDEX.md".to_string());
+            }
+        }
     }
 
     for (rel, block_inner) in expected {
@@ -509,17 +575,23 @@ pub(crate) fn sync_vault_indexes_with_protected(
             eprintln!("engram: warning: skipped updating '{rel}' inside protected checkout");
             continue;
         }
+        let dir = rel.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
         let exists = check_safe_existing_file(&cfg.vault_root, rel_path)?;
         let next_content = if exists {
             let existing = fs::read_to_string(cfg.vault_root.join(rel_path))
                 .map_err(|e| format!("failed to read '{rel}': {e}"))?;
-            let replaced = replace_index_block(&existing, &block_inner)?;
+            let base = if lang_confirmed {
+                maybe_localize_scaffold(&existing, dir, &cfg.vault_config, is_zh)?
+                    .unwrap_or_else(|| existing.clone())
+            } else {
+                existing.clone()
+            };
+            let replaced = replace_index_block(&base, &block_inner)?;
             if replaced == existing {
                 continue;
             }
             replaced
         } else {
-            let dir = rel.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
             let scaffold = domain_index_scaffold(dir, &cfg.vault_config, is_zh);
             replace_index_block(&scaffold, &block_inner)?
         };

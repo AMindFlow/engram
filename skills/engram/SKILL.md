@@ -64,7 +64,8 @@ Materialize slots ONLY when real evidence exists (never create hollow stub files
 
 3. **Create or merge curated notes** (`--read-when` required on `taste|capability|craft|note`; `--summary <= 100` chars; `INDEX.md` auto-synced):
    ```sh
-   engram new <core|taste|capability|craft|note|draft|brief> <slug|domain/slug|proj/topic> --summary "<subject label>" [--read-when "<when to open and exclusions>"] [--facets <csv>] [--incorporates <obs-ids>] [--supersedes <ids>] [--link <id[,id]>] [--requires-local] [--body-file <path>]
+   engram new core --summary "<subject label>" [--body-file <path>]
+   engram new <taste|capability|craft|note|draft|brief> <slug|domain/slug|proj/topic> --summary "<subject label>" [--read-when "<when to open and exclusions>"] [--facets <csv>] [--incorporates <obs-ids>] [--supersedes <ids>] [--link <id[,id]>] [--requires-local] [--body-file <path>]
    engram merge <target-id> [--summary "<subject label>"] [--read-when "<trigger>"] [--facets <csv>] [--incorporates <obs-ids>] [--link <id[,id]>] [--append-file <path> | --append "<md>"]
    ```
 
@@ -72,7 +73,7 @@ Materialize slots ONLY when real evidence exists (never create hollow stub files
    ```sh
    engram bind <slug> [--cwd <repo-path>] [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"] [--doc-lang "<language>"] [--summary "<label <=100 chars>"] [--notes "<text>" | --body-file <path>] [--update]
    ```
-   - Prefer `--update` to preserve custom prose outside `<!-- engram:bindings:start/end -->`. Start `--notes`/`--body-file` at `##` (no duplicate H1). Keep overview owner-facing and current (goal, outcomes, decisions, dated open gaps — keep DB foreign keys, HTTP codes, CSS rules, RFC headers, and test commands in the repo).
+   - Prefer `--update` to preserve custom prose outside `<!-- engram:bindings:start/end -->`. Start `--notes`/`--body-file` at `##` (no duplicate H1). Do not repeat links already listed in the bindings block inside body prose. As project scope expands, refresh `summary` with `bind --update --summary` including key search nouns/aliases so `40-projects/INDEX.md` stays searchable. Keep overview owner-facing and current (goal, outcomes, decisions, dated open gaps — keep DB foreign keys, HTTP codes, CSS rules, RFC headers, and test commands in the repo).
 
 5. **Maintain indexes, inspect inbox & validate**:
    ```sh

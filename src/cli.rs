@@ -40,7 +40,7 @@ impl Args {
             let positional = match self.command.as_str() {
                 "bind" => " <slug>",
                 "merge" => " <target-id>",
-                "new" => " <core|taste|capability|craft|note|draft|brief> <slug>",
+                "new" => " <core|taste|capability|craft|note|draft|brief> [slug]",
                 _ => "",
             };
             println!("Usage: engram {}{} [options]", self.command, positional);
@@ -70,7 +70,7 @@ impl Args {
                 println!("  {name}{value}{repeat}");
             }
             if self.command == "new" {
-                println!("Paths: core -> 10-me/CORE.md | taste <slug|domain/slug> -> 10-me/... | capability <slug|domain/slug> -> 20-env/... | craft <slug|domain/slug> -> 30-craft/... | note <proj/topic> -> 40-projects/<proj>/<topic>.md");
+                println!("Paths: core [slug] -> 10-me/CORE.md (slug optional, defaults to 'core') | taste <slug|domain/slug> -> 10-me/... | capability <slug|domain/slug> -> 20-env/... | craft <slug|domain/slug> -> 30-craft/... | note <proj/topic> -> 40-projects/<proj>/<topic>.md");
                 println!("Note: taste, capability, craft, and note require --read-when <trigger> and --summary <= 100 chars.");
             } else if self.command == "bind" {
                 println!("Note: --update --summary refreshes frontmatter summary (and updates the matching default summary line right below # <slug>; custom prose is preserved).");
@@ -158,6 +158,9 @@ impl Args {
                 value
             };
             args.values.entry(opt_name.to_string()).or_default().push(value);
+        }
+        if args.command == "new" && args.new_kind == "core" && args.slug.is_empty() {
+            args.slug = "core".to_string();
         }
         let required: &[&str] = match args.command.as_str() {
             "" => return Err("missing command, see engram --help".into()),
