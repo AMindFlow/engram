@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>engram 架构图解 — 为什么不止一个文件夹？（ELI5 · v0.0.13）</title>
+<title>engram 架构图解 — 为什么不止一个文件夹？（ELI5 · v0.0.18）</title>
 <style>
 :root{
   --paper:#F8F6F1; --card:#FFFFFF; --card2:#FCFBF8; --code:#F2EFE8;
@@ -282,7 +282,7 @@ footer{padding:48px 0 64px}
 
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="#hero"><span class="dot" aria-hidden="true">e</span>engram 架构图解 <small>v0.0.13</small></a>
+    <a class="brand" href="#hero"><span class="dot" aria-hidden="true">e</span>engram 架构图解 <small>v0.0.18</small></a>
     <nav aria-label="章节导航">
       <a href="#arch"><span>01</span>五层总览</a>
       <a href="#flows"><span>02</span>数据流演示</a>
@@ -300,10 +300,10 @@ footer{padding:48px 0 64px}
     <h1 id="h-hero"><span class="mono-word">engram</span> 架构图解 —<span class="q">为什么不止一个文件夹？</span></h1>
     <p class="tagline"><b>30 秒一句话：</b>你在 Codex、AGY、pi agent、dsh 之间来回切换时，<b>不用再一遍遍重复</b>你的审美偏好、踩过的坑和这台电脑的环境配置——说一次，记成一张卡；任何 AI 助手开工前都能按需拿到；本机没有的东西，它会<b>直接喊停，而不是瞎猜</b>。</p>
     <div class="meta-row">
-      <span class="tag t-ink">engram v0.0.13</span>
-      <span class="tag t-sage">纯 Markdown · Obsidian 可读</span>
-      <span class="tag t-indigo">静态 Rust CLI · 零运行时依赖</span>
-      <span class="tag t-terra">Fail-Closed · 与仓库工具完全解耦</span>
+      <span class="tag t-ink">engram v0.0.18</span>
+      <span class="tag t-sage">纯 Markdown · 目录 INDEX 路由</span>
+      <span class="tag t-indigo">混合 L0/L1 · 零运行时依赖</span>
+      <span class="tag t-terra">Fail-Closed · 全局提升边界</span>
     </div>
 
     <div class="oneliner">
@@ -332,8 +332,8 @@ footer{padding:48px 0 64px}
         <span class="ico t-ink" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></svg></span>
         <span class="n">③ 执行</span>
         <h3>铁面图书管理员</h3>
-        <span class="real">engram 静态 Rust CLI v0.0.13</span>
-        <p>只按规章办事：极简路径语义、隐私门禁、纯链接、按预算配资料、缺东西就喊停。</p>
+        <span class="real">engram 静态 Rust CLI v0.0.18</span>
+        <p>只按规章办事：目录索引同步、<code>read_when</code> 路由、隐私门禁、按预算配 L0/L1、缺东西就喊停。</p>
       </li>
       <li>
         <span class="ico t-indigo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 016.5 3H20v15H6.5A2.5 2.5 0 004 20.5zM4 20.5A2.5 2.5 0 006.5 23H20M8 8h8M8 11.5h6"/></svg></span>
@@ -406,12 +406,12 @@ footer{padding:48px 0 64px}
           <text x="310" y="197" font-size="12.5" fill="#52525B">照手册调用</text>
 
           <!-- ③ CLI -->
-          <g class="layer" data-layer="3" tabindex="0" role="button" aria-pressed="false" aria-controls="inspector" aria-label="第 3 层：铁面图书管理员，engram 静态 Rust CLI v0.0.13">
+          <g class="layer" data-layer="3" tabindex="0" role="button" aria-pressed="false" aria-controls="inspector" aria-label="第 3 层：铁面图书管理员，engram 静态 Rust CLI v0.0.18">
             <rect class="ring" x="15" y="205" width="570" height="104" rx="14"/>
             <rect class="shape" x="20" y="210" width="560" height="94" rx="11" fill="#18181B" stroke="#18181B"/>
             <text x="40" y="240" font-size="19" font-weight="800" fill="#FFFFFF">③ 铁面图书管理员</text>
-            <text x="40" y="264" font-size="14" fill="#D4D4D8"><tspan class="m">engram</tspan> · 静态 Rust CLI <tspan class="m">v0.0.13</tspan> · 约 1.5MB · 零运行时依赖</text>
-            <text x="40" y="288" font-size="12" class="m" fill="#E4E4E7">init context capture inbox new merge bind check doctor</text>
+            <text x="40" y="264" font-size="14" fill="#D4D4D8"><tspan class="m">engram</tspan> · 静态 Rust CLI <tspan class="m">v0.0.18</tspan> · 约 1.5MB · 零运行时依赖</text>
+            <text x="40" y="288" font-size="11.5" class="m" fill="#E4E4E7">init context capture inbox new merge bind index check doctor</text>
             <text x="560" y="240" font-size="13" font-weight="700" fill="#F4F4F5" text-anchor="end">管执行</text>
             <circle class="pin" cx="560" cy="282" r="5" fill="#FFFFFF"/>
           </g>
@@ -599,76 +599,68 @@ footer{padding:48px 0 64px}
 <!-- ================= ROUNDS ================= -->
 <section id="rounds" aria-labelledby="h-rounds">
   <div class="wrap">
-    <p class="eyebrow">04 · 从早期验证到 6 轮真实长程实验</p>
-    <h2 id="h-rounds">R4–R6 基础 → Series A &amp; B 六轮实机验证 → <span class="mono-word">v0.0.13</span> 冻结</h2>
-    <p class="lede">先用 3 轮合成人设跑通 Obsidian 可读性（R4–R6，满分 30）；再由 <strong>Codex（GPT-6.3 Astra 高）</strong> 在真 GUI 下扮演业余用户驱动 <strong>AGY CLI</strong> 完成 <strong>Series A + B 共 6 轮渐进复杂度实机项目</strong>，并加入「停手后需求方亲自只读翻阅知识库验收」。</p>
+    <p class="eyebrow">04 · 从早期验证到 10 轮真实实验</p>
+    <h2 id="h-rounds">Series A/B 打地基 → Series C 四轮路由实测 → <span class="mono-word">v0.0.18</span> 收官</h2>
+    <p class="lede">在 R4–R6（满分 30）和 Series A/B 六轮长程项目之后，<strong>Series C（v0.0.14 → v0.0.18）</strong>在同一份四项目书房上连续跑通 <strong>4 轮实机项目（含复古像素赛博风原生 macOS 聊天框 CRTChat）</strong>，并用<strong>无损对话轨迹遥测 + 三路反事实回放</strong>逐项验证“读得准、跳得对、不越权写全局”。</p>
 
     <div class="rounds">
       <figure class="card chart-card" style="margin:0">
-        <h3>早期基础实验评分趋势（满分 30）</h3>
-        <p class="sub">Series B 三轮长程项目合计 36,000+ 行代码，最终书房仅 8 篇 / 8,881 字符。</p>
+        <h3>Series B vs Series C 真实读取卫生对比</h3>
+        <p class="sub">Series C 累计 13 个真实 AGY 会话（4 个项目），逐条解析原始对话轨迹得出。</p>
         <svg id="chart" class="chart-wait" viewBox="0 0 580 350" role="img" aria-labelledby="chartTitle chartDesc">
-          <title id="chartTitle">早期基础实验评分趋势（满分 30）</title>
-          <desc id="chartDesc">早期 R4 使用 engram 0.0.3 得分 15.3；R5 使用 0.0.4 得分 27.3；R6 使用 0.0.5 得分 29.0；随后 Series A 与 B 6 轮实机验证收敛至功能冻结候选 v0.0.13，等待主理人签收 0.1.0。</desc>
+          <title id="chartTitle">Series B 与 Series C 真实读取卫生对比</title>
+          <desc id="chartDesc">盲读 engram.toml 从 62.5% 降至 0%；冗余重读从 25% 降至 0%；相关 L1 按 read_when 打开率 17/17（100%）；Round 4 无关网页类 30-craft 跳过率 3/3（100%）。</desc>
           <g font-size="13" class="m" fill="#52525B" text-anchor="end">
             <line x1="64" y1="270" x2="560" y2="270" stroke="#18181B" stroke-width="1.2"/>
-            <line x1="64" y1="196.7" x2="560" y2="196.7" stroke="#E2DFD7"/>
-            <line x1="64" y1="123.3" x2="560" y2="123.3" stroke="#E2DFD7"/>
+            <line x1="64" y1="215" x2="560" y2="215" stroke="#E2DFD7"/>
+            <line x1="64" y1="160" x2="560" y2="160" stroke="#E2DFD7"/>
+            <line x1="64" y1="105" x2="560" y2="105" stroke="#E2DFD7"/>
             <line x1="64" y1="50" x2="560" y2="50" stroke="#E2DFD7" stroke-dasharray="4 4"/>
-            <text x="54" y="274">0</text><text x="54" y="201">10</text><text x="54" y="128">20</text><text x="54" y="54">30</text>
+            <text x="54" y="274">0%</text><text x="54" y="219">25%</text><text x="54" y="164">50%</text><text x="54" y="109">75%</text><text x="54" y="54">100%</text>
           </g>
-          <!-- bars: height = score/30*220 -->
-          <rect class="bar" x="104" y="157.8" width="84" height="112.2" rx="4" fill="#9E3B33"/>
-          <rect class="bar" x="224" y="69.8" width="84" height="200.2" rx="4" fill="#9A5B13" style="transition-delay:.15s"/>
-          <rect class="bar" x="344" y="57.3" width="84" height="212.7" rx="4" fill="#2E6F5E" style="transition-delay:.3s"/>
-          <rect x="464" y="50" width="84" height="220" rx="4" fill="none" stroke="#52525B" stroke-dasharray="5 4"/>
-          <text x="506" y="146" font-size="14" font-weight="700" fill="#18181B" text-anchor="middle">0.0.13</text>
-          <text x="506" y="168" font-size="13" fill="#52525B" text-anchor="middle">功能冻结</text>
-          <text x="506" y="188" font-size="13" fill="#52525B" text-anchor="middle">→ 0.1.0</text>
-          <g class="trend">
-            <polyline points="146,157.8 266,69.8 386,57.3" fill="none" stroke="#18181B" stroke-width="1.4" stroke-dasharray="3 3"/>
-            <g font-size="12.5" class="m" font-weight="700" text-anchor="middle">
-              <rect x="180" y="96" width="52" height="22" rx="11" fill="#FFFFFF" stroke="#18181B"/><text x="206" y="111.5" fill="#18181B">+12.0</text>
-              <rect x="300" y="30" width="46" height="22" rx="11" fill="#FFFFFF" stroke="#18181B"/><text x="323" y="45.5" fill="#18181B">+1.7</text>
-            </g>
-          </g>
-          <g class="vlab m" font-size="19" font-weight="800" text-anchor="middle">
-            <text x="146" y="148" fill="#9E3B33">15.3</text>
-            <text x="266" y="62" fill="#9A5B13" dx="-14">27.3</text>
-            <text x="386" y="49" fill="#2E6F5E" dx="16">29.0</text>
+          <rect class="bar" x="92" y="132.5" width="76" height="137.5" rx="4" fill="#9E3B33"/>
+          <rect class="bar" x="206" y="215" width="76" height="55" rx="4" fill="#9A5B13" style="transition-delay:.1s"/>
+          <rect class="bar" x="320" y="50" width="76" height="220" rx="4" fill="#2E6F5E" style="transition-delay:.2s"/>
+          <rect class="bar" x="434" y="50" width="76" height="220" rx="4" fill="#2D4A7C" style="transition-delay:.3s"/>
+          <g class="vlab m" font-size="16" font-weight="800" text-anchor="middle">
+            <text x="130" y="122" fill="#9E3B33">62.5→0%</text>
+            <text x="244" y="205" fill="#9A5B13">25→0%</text>
+            <text x="358" y="40" fill="#2E6F5E">17/17</text>
+            <text x="472" y="40" fill="#2D4A7C">3/3</text>
           </g>
           <g text-anchor="middle">
-            <text x="146" y="296" font-size="15" font-weight="700" fill="#18181B">Round 4</text><text x="146" y="316" font-size="12.5" class="m" fill="#52525B">engram 0.0.3</text>
-            <text x="266" y="296" font-size="15" font-weight="700" fill="#18181B">Round 5</text><text x="266" y="316" font-size="12.5" class="m" fill="#52525B">engram 0.0.4</text>
-            <text x="386" y="296" font-size="15" font-weight="700" fill="#18181B">Round 6</text><text x="386" y="316" font-size="12.5" class="m" fill="#52525B">engram 0.0.5</text>
-            <text x="506" y="296" font-size="15" font-weight="700" fill="#18181B">6 轮实机后</text><text x="506" y="316" font-size="12.5" class="m" fill="#52525B">engram 0.0.13</text>
+            <text x="130" y="295" font-size="13.5" font-weight="700" fill="#18181B">盲读配置</text><text x="130" y="314" font-size="12" class="m" fill="#52525B">5/8 → 0/13</text>
+            <text x="244" y="295" font-size="13.5" font-weight="700" fill="#18181B">冗余重读</text><text x="244" y="314" font-size="12" class="m" fill="#52525B">2/8 → 0/13</text>
+            <text x="358" y="295" font-size="13.5" font-weight="700" fill="#18181B">相关 L1 打开</text><text x="358" y="314" font-size="12" class="m" fill="#52525B">read_when 100%</text>
+            <text x="472" y="295" font-size="13.5" font-weight="700" fill="#18181B">无关经验跳过</text><text x="472" y="314" font-size="12" class="m" fill="#52525B">R4 网页经验</text>
           </g>
         </svg>
+        <p class="sub" style="margin:6px 0 0">注：新项目首轮 L0 从 Series B 的 4,110–5,657 字符压至 <strong>259 字符</strong>；打开率证明检索遵守规矩，不代表净省 token 因果证明。<code>INDEX.md</code> 供人浏览（8–9/10），AI 直接走 <code>engram context</code>。</p>
       </figure>
 
       <div class="rcards">
         <article class="card rcard">
-          <span class="rbadge t-terra">A</span>
-          <div><span class="rv">Series A · 0.0.7 → 0.0.10</span><h4>留个边 → 营地小仓 (8.4k) → 骑到哪儿了 (13.1k)</h4>
-            <div class="stats"><span class="good">跨轮审美召回</span><span>路径极简元数据</span><span>陌生人准则</span><span>解耦仓库工具</span></div></div>
-          <div class="score">8.5<small> / 10</small></div>
+          <span class="rbadge t-ochre">C1·2</span>
+          <div><span class="rv">Series C · 0.0.14 → 0.0.15</span><h4>叠色台 → 回执夹（首个多文件项目目录）</h4>
+            <div class="stats"><span class="good">首轮 L0 259 字</span><span class="good">verification.md</span><span>懒生成 INDEX</span><span>双语脚手架本地化</span></div></div>
+          <div class="score">9/9<small> 读取</small></div>
         </article>
         <article class="card rcard">
-          <span class="rbadge t-ochre">B1·2</span>
-          <div><span class="rv">Series B · 0.0.10 → 0.0.12</span><h4>侧幕 (Cemu) → 靠岸 (Kaoan, 11.7k)</h4>
-            <div class="stats"><span class="good">跨会话交接顺畅</span><span>读者分层语言</span><span>证据有界写作</span><span>去静态摘要副本</span></div></div>
-          <div class="score">7.0<small> 笔记</small></div>
+          <span class="rbadge t-sage">C3</span>
+          <div><span class="rv">Series C · 0.0.16</span><h4>留一张（首篇自然沉淀 30-craft 经验）</h4>
+            <div class="stats"><span class="good">CSS hidden 经验</span><span class="good">· [目录] 中文化</span><span>零 --help 创建</span><span>8 轮 0 报错</span></div></div>
+          <div class="score">4/4<small> L1</small></div>
         </article>
         <article class="card rcard">
-          <span class="rbadge t-sage">B3</span>
-          <div><span class="rv">收官 · 0.0.12（零人工清洗）</span><h4>ChatDeck.app 原生 Swift 6 macOS AI Chatbox (15.3k)</h4>
-            <div class="stats"><span class="good">突破离线惯性</span><span class="good">纯链接绑定</span><span class="good">8 篇 / 8,881 字</span><span class="good">4,257 上下文</span></div></div>
-          <div class="score">7.5<small> 笔记</small></div>
+          <span class="rbadge t-indigo">C4</span>
+          <div><span class="rv">Series C · 0.0.17（像素赛博风）</span><h4>CRTChat.app 原生 SwiftUI macOS 聊天框</h4>
+            <div class="stats"><span class="good">零丝印风泄漏</span><span class="good">taste-ui 10/10</span><span class="good">跳过网页经验 3/3</span><span class="bad">抓到 CORE 越权写入</span></div></div>
+          <div class="score">53/53<small> 测试</small></div>
         </article>
         <article class="card rcard next">
-          <span class="rbadge t-ink">0.13</span>
-          <div><span class="rv">engram 0.0.13 · 功能冻结候选</span><h4>等待主理人人工签收</h4>
-            <div class="stats"><span>41/41 回归通过</span><span>0 静态摘要副本</span><span>删伪冲突启发式</span><span>0 外部耦合</span></div></div>
+          <span class="rbadge t-ink">0.18</span>
+          <div><span class="rv">engram 0.0.18 · 签收候选版</span><h4>三路反事实回放 3/3 全通过，待签收 0.1.0</h4>
+            <div class="stats"><span class="good">全局提升边界</span><span class="good">内联能力限制</span><span>45/45 回归通过</span><span>0 外部耦合</span></div></div>
           <div class="score" style="font-size:16px">→ 0.1.0</div>
         </article>
       </div>
@@ -688,8 +680,8 @@ footer{padding:48px 0 64px}
       <span class="sw" style="color:#9E3B33"><i style="background:#F7EAE8"></i><span style="color:#18181B">⑤ 任意项目代码仓</span></span>
     </div>
     <div class="foot-grid">
-      <p>本页内容对应 <code>engram 0.0.13</code>（功能冻结候选版）。单个 HTML 文件，内联 CSS / SVG / 原生 JS，<strong>零外部依赖、零网络请求</strong>，可离线打开。<code>0.1.0</code> 正式版等待 <strong>Master Bee</strong> 人工签收。</p>
-      <div class="meta-row" style="margin:0"><span class="tag t-ink">engram 0.0.13</span><span class="tag t-sage">0 外部依赖</span><span class="tag t-ochre">0.1.0 待签收</span></div>
+      <p>本页内容对应 <code>engram 0.0.18</code>（Series C 四轮实机 + 三路反事实回放收官候选版）。单个 HTML 文件，内联 CSS / SVG / 原生 JS，<strong>零外部依赖、零网络请求</strong>，可离线打开。<code>0.1.0</code> 正式版等待 <strong>Master Bee</strong> 人工签收。</p>
+      <div class="meta-row" style="margin:0"><span class="tag t-ink">engram 0.0.18</span><span class="tag t-sage">0 外部依赖</span><span class="tag t-ochre">0.1.0 待签收</span></div>
     </div>
   </div>
 </footer>
@@ -720,11 +712,11 @@ footer{padding:48px 0 64px}
     </ul>
     <h4>几条关键约定</h4>
     <ul class="plain">
-      <li><strong>路径即语义（极简 frontmatter）：</strong>不再在 YAML 重复写路径/文件名已经表达的 <code>id</code>、<code>kind</code>、<code>category</code>、<code>created</code> 和默认值（<code>scope: global</code> / <code>type: repo</code> / <code>status: active</code>）；需要钉住 ID 或移动文件时仍可显式覆盖。</li>
-      <li><strong>按需拆分降低读耗时：</strong>支持二级目录 <code>&lt;domain&gt;/&lt;topic&gt;.md</code> 与项目子笔记 <code>40-projects/&lt;slug&gt;/&lt;topic&gt;.md</code>（<code>kind: note</code>，命中 facet 加载正文，未命中则进 <code>Candidate Previews</code> 附 <code>facets</code>）。</li>
-      <li><strong>纯链接防摘要漂移：</strong><code>bind</code> 与 <code>--link</code> 只写入 <code>- [id](path)</code> 纯相对链接，不静态复制目标摘要；中文书房自动用 <code>## 相关笔记</code>。</li>
+      <li><strong><code>10-me/</code> 与 <code>20-env/</code> 有章法槽位（启发自 OpenClaw / Hermes）：</strong>规定核心槽位（<code>CORE.md</code> ≤60 行/2400 字、<code>local-machine.md</code>、<code>toolchains.md</code>、<code>remote-hosts.md</code>）和按需扩展条目（<code>taste-*.md</code>、<code>habits-*.md</code>、<code>&lt;capability&gt;.md</code>），有真实证据才建，绝不造空占位文件。</li>
+      <li><strong>路由级元数据契约：</strong>文件名用稳定主题名词（如 <code>local-machine.md</code>）；<code>summary</code> 只写短标题（推荐 ≤80、上限 100 字，不塞规则摘要）；可路由文档必填 <code>read_when</code> 触发条件与排除边界；<code>facets</code> 只作排序信号、绝不隐藏文档。</li>
+      <li><strong>条目在前的 <code>INDEX.md</code> 路由：</strong>根目录与 4 个一级目录自带 <code>INDEX.md</code>（多文件项目目录懒生成，中文显示 <code>· [目录]</code>），链接永远排在最前，槽位和维护提示退到页尾。</li>
+      <li><strong>混合 L0/L1 渐进披露：</strong>默认先给 L0（<code>CORE</code> + 匹配项目 <code>README</code> + <code>requires_cap</code> + 受限原子卡 ≤10/30%），其余进 L1 <code>Available to Read</code> 并展示 <code>read_when</code>；普通正文链接仍只供人类逛图谱，绝不递归加载。</li>
       <li><strong>文档语言按读者拆分：</strong>个人书房语言（<code>global_doc_language</code>）管全部书房笔记与生成标题；每个代码仓的文档语言单独确认；产品 UI 语言独立。</li>
-      <li><strong>根目录零 Git · 跳过隐私区：</strong>跳过 <code>captures</code>（以 <code>roles.captures</code> 为准）、<code>archive</code>、<code>assets</code> 与 <code>.obsidian</code>。</li>
     </ul>
   </div>
 </template>
@@ -762,7 +754,7 @@ api_token   = <span class="c-err">"••••••"</span>  <span class="c-cm
 </template>
 
 <template id="L3">
-  <div class="insp-head"><span class="tag t-ink">第 ③ 层 · 管执行</span><span class="real">engram · 静态 Rust CLI v0.0.13 · 约 1.5MB</span><h3>铁面图书管理员</h3></div>
+  <div class="insp-head"><span class="tag t-ink">第 ③ 层 · 管执行</span><span class="real">engram · 静态 Rust CLI v0.0.18 · 约 1.5MB</span><h3>铁面图书管理员</h3></div>
   <dl class="facts">
     <div><dt>现实比喻</dt><dd>铁面无私的图书管理员：不看面子只看规章——登记编号、查违禁品、按借阅额度配书，缺证件就不放行。</dd></div>
     <div><dt>负责什么</dt><dd>所有必须“每次都一样”的动作：可读文件名与抗冲突 ID、隐私门禁、原子发布、按预算挑选上下文、校验链接与 frontmatter、执行本机探针、给出明确退出码。</dd></div>
@@ -772,16 +764,17 @@ api_token   = <span class="c-err">"••••••"</span>  <span class="c-cm
     <div><dt>谁读写它</dt><dd>Codex / AGY / pi agent / dsh 通过 shell 调用，人也可以直接用。它读写书房，只读钥匙串。</dd></div>
   </dl>
   <div class="extra">
-    <h4>全部 9 个子命令（一句话职责）</h4>
+    <h4>全部 10 个子命令（一句话职责）</h4>
     <ul class="cmds">
-      <li><code>init</code><br>开一间新书房：9 个分区 + <code>engram.toml</code> + <code>AGENTS.md</code> / <code>CLAUDE.md</code> / <code>GEMINI.md</code>，绝不覆盖已有文件。</li>
-      <li><code>context</code><br>按项目、facets、预算给 AI 打包“今天该看的资料”；可 <code>--require</code> 必需记录、<code>--probe --strict-caps</code> 验本机。</li>
+      <li><code>init</code><br>开一间新书房：9 个分区 + 根与 4 个域 <code>INDEX.md</code> + <code>engram.toml</code> + <code>AGENTS.md</code>，绝不覆盖已有文件。</li>
+      <li><code>context</code><br>混合 L0/L1 配料：L0 给必读项，L1 列 <code>Available to Read</code>（含 <code>read_when</code>）；支持 <code>--require</code>、<code>--probe --strict-caps</code>。</li>
       <li><code>capture</code><br>记一张便利贴：可读文件名 + 隐私门禁 + 无覆盖原子发布，打印 <code>engram-ref:</code>。</li>
       <li><code>inbox</code><br>只读看板：同一 (scope, category) 攒够 ≥3 张即标 <code>[READY_TO_DISTILL]</code> 并给出建议命令。</li>
-      <li><code>new</code><br>一步写出完整策展文档（core / taste / capability / craft / draft / brief）与 <code>## Related</code> 链接。</li>
-      <li><code>merge</code><br>往已有文档无损追加，合并去重相对链接与 <code>incorporates</code>，保留人工正文。</li>
-      <li><code>bind</code><br>为代码仓或基础设施在 <code>40-projects/</code> 写被动 overlay，绝不碰仓库本身。</li>
-      <li><code>check</code><br>全身体检：分区、frontmatter、ID 唯一、链接、密钥、空洞文档与残留脚手架注释。</li>
+      <li><code>new</code><br>一步写出策展文档（无 slug 亦可 <code>new core</code>；<code>taste|capability|craft|note</code> 必填 <code>--read-when</code>），自动同步 <code>INDEX.md</code>。</li>
+      <li><code>merge</code><br>往已有文档无损追加，合并去重相对链接与 <code>incorporates</code>，保留人工正文并同步索引。</li>
+      <li><code>bind</code><br>为代码仓或基础设施在 <code>40-projects/</code> 写被动 overlay，绝不碰仓库本身，自动同步索引。</li>
+      <li><code>index</code><br>同步受管 <code>INDEX.md</code> 区块（条目在前、维护提示在后），未改动脚手架按语言安全升级，手改字节完整保留。</li>
+      <li><code>check</code><br>全身体检：分区、frontmatter、<code>read_when</code>、<code>summary ≤ 100</code>、<code>CORE</code> 预算、<code>INDEX.md</code> 漂移、链接与密钥。</li>
       <li><code>doctor</code><br>本机诊断：配置、Skill 安装、未绑定能力、待蒸馏数量、可选探针结果。</li>
     </ul>
     <h4>全部 5 个退出码</h4>
@@ -792,11 +785,11 @@ api_token   = <span class="c-err">"••••••"</span>  <span class="c-cm
       <li><span class="code t-terra">3</span><span class="txt">缺必需回执 <code>MISSING_REQUIRED_RECORD</code><small><code>--require</code> 的记录既没加载、也没被已加载文档 <code>incorporates</code> 涵盖</small></span></li>
       <li><span class="code t-terra">4</span><span class="txt">缺本机能力或探针失败 · Fail-Closed<small><code>--strict-caps</code> 下 <code>UNRESOLVED_CAPABILITY</code> / <code>PROBE_FAILED</code>；与 3 同时出现时优先返回 3</small></span></li>
     </ul>
-    <h4>v0.0.13 关键保护与三方边界</h4>
+    <h4>v0.0.18 关键保护与三方边界</h4>
     <ul class="plain">
-      <li><strong>做减法 · 删除伪语义冲突检测：</strong>保留 JSON <code>conflicts: []</code> 兼容字段，不再靠词面极性猜矛盾；<code>conflicts=0</code> / <code>check=0</code> / <code>inbox=0</code> <strong>只代表结构合规，不代表自然语言零矛盾</strong>。</li>
-      <li><strong>回执带 <code>inbox_pending</code> 与项目子笔记预览：</strong>未命中 facet 的当前项目子笔记仍会附 <code>facets</code> 出现在 <code>Candidate Previews</code>；<code>inbox</code> 不再把异质反馈硬塞进 <code>CORE.md</code>。</li>
-      <li><strong>三方职责边界：</strong><strong>CLI</strong> 管确定性门禁、预算、纯链接与退出码；<strong>Agent</strong> 管语义裁决与“证据有界”写读；<strong>人类（Obsidian）</strong>拥有最终裁量权（写反的历史摘要不会自动自愈）。</li>
+      <li><strong>全局提升边界（0.0.18）：</strong>单项目纠偏默认留在 <code>40-projects/&lt;slug&gt;/</code>，绝不未经确认写入 <code>CORE.md</code>、<code>taste-*.md</code> 或 <code>20-env/*</code>；即使多项目复发也只可提议，绝不等于授权。</li>
+      <li><strong>做减法 · 删除伪语义冲突检测：</strong>保留 JSON <code>conflicts: []</code> 兼容字段；<code>conflicts=0</code> / <code>check=0</code> / <code>inbox=0</code> <strong>只代表结构合规，不代表自然语言零矛盾</strong>。</li>
+      <li><strong>三方职责边界：</strong><strong>CLI</strong> 管确定性门禁、索引同步、预算、纯链接与退出码；<strong>Agent</strong> 管规划前偏好协调、选择性经验沉淀与证据有界写读；<strong>人类（Obsidian）</strong>拥有最终裁量权。</li>
       <li><strong>优雅退场 <code>status: archived</code>：</strong>直接改 YAML 即可退场过时或仅属代码仓的旧卡片——<code>context</code> 跳过、<code>inbox</code> 不计、<code>check</code> 仍校验链接，保留历史不默认删文件。</li>
       <li><strong><code>PROBE_OK</code> 与 <code>PORTABLE_ONLY</code>：</strong><code>PROBE_OK</code> 只代表探针命令退出码为 0；<code>requires_local: false</code> 的纯文档能力在<strong>未绑定本机</strong>时标 <code>PORTABLE_ONLY</code> 不触发 <code>exit 4</code>（若本机已绑定且探针失败，仍会按 <code>PROBE_FAILED</code> 退出 4）。</li>
     </ul>
@@ -820,17 +813,19 @@ api_token   = <span class="c-err">"••••••"</span>  <span class="c-cm
       <li><strong>② 跨工具复用测试：</strong>否则，记下来能否避免所有者在 Codex / AGY / pi / dsh 间重复说明？是 → <strong>进书房</strong>；否 → 跳过。</li>
       <li><strong>③ 按含义分抽屉：</strong><code>10-me/</code> 个人偏好 · <code>20-env/</code> 本机环境 · <code>30-craft/</code> 通用避坑 · <code>40-projects/&lt;slug&gt;/</code> 项目个人视图。</li>
       <li><strong>④ <code>global</code> 反事实测试：</strong>换一个无关项目仍成立且值得默认加载吗？否则不要用 <code>global</code>。</li>
-      <li><strong>⑤ 证据有界 + 读全文：</strong>“能断网”≠“永远断网”；<code>summary:</code> 与预览仅供发现，应用约束前必读全文；历史摘要不会自动自愈。</li>
+      <li><strong>⑤ 规划前协调 + 证据有界 + 内联限制：</strong>开工前先对比当前任务与召回的审美/环境/经验，冲突时按当前项目走且不覆盖全局；“兼容某接口”旁必须直接写明验证范围（如“仅回环假服务，云端未验”）。</li>
+      <li><strong>⑥ 选择性 <code>30-craft/</code> 沉淀（无配额）：</strong>只在“已验证修复 + 非显而易见的故障机制 + 跨项目可复用 + 写明适用边界”时记录；否则静默跳过。</li>
+      <li><strong>⑦ 全局提升边界：</strong>单项目纠偏留在当前项目；重复现象只可提议，绝不等于推广到全局的授权。</li>
     </ul>
     <h4><code>engram new</code> 精确文件名（支持二级拆分）</h4>
     <table class="ftable">
       <thead><tr><th scope="col">类型</th><th scope="col">落盘位置</th></tr></thead>
       <tbody>
-        <tr><td><code>core</code></td><td><code>10-me/CORE.md</code>（薄索引）</td></tr>
-        <tr><td><code>taste</code></td><td><code>10-me/taste-&lt;slug&gt;.md</code> 或 <code>&lt;domain&gt;/&lt;topic&gt;.md</code></td></tr>
-        <tr><td><code>capability</code></td><td><code>20-env/&lt;slug&gt;.md</code> 或 <code>&lt;domain&gt;/&lt;topic&gt;.md</code></td></tr>
-        <tr><td><code>craft</code></td><td><code>30-craft/&lt;slug&gt;.md</code> 或 <code>&lt;domain&gt;/&lt;topic&gt;.md</code></td></tr>
-        <tr><td><code>note</code></td><td><code>40-projects/&lt;slug&gt;/&lt;topic&gt;.md</code>（必带 <code>--facets</code>）</td></tr>
+        <tr><td><code>core</code></td><td><code>10-me/CORE.md</code>（≤60 行 / 2400 字，可省略 slug）</td></tr>
+        <tr><td><code>taste</code></td><td><code>10-me/taste-&lt;slug&gt;.md</code> 或 <code>&lt;domain&gt;/&lt;topic&gt;.md</code>（必填 <code>--read-when</code>）</td></tr>
+        <tr><td><code>capability</code></td><td><code>20-env/&lt;slug&gt;.md</code> 或 <code>&lt;domain&gt;/&lt;topic&gt;.md</code>（必填 <code>--read-when</code>）</td></tr>
+        <tr><td><code>craft</code></td><td><code>30-craft/&lt;slug&gt;.md</code> 或 <code>&lt;domain&gt;/&lt;topic&gt;.md</code>（必填 <code>--read-when</code>）</td></tr>
+        <tr><td><code>note</code></td><td><code>40-projects/&lt;slug&gt;/&lt;topic&gt;.md</code>（必填 <code>--read-when</code>；<code>--facets</code> 可选）</td></tr>
       </tbody>
     </table>
     <h4>零管道人类回复规则（Zero-Plumbing）</h4>
