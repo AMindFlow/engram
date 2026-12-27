@@ -331,81 +331,107 @@ pub(crate) fn root_index_content(cfg: &VaultConfig, is_zh: bool) -> String {
     }
 }
 
-fn domain_index_scaffold(dir: &str, cfg: &VaultConfig, is_zh: bool) -> String {
+fn domain_index_parts(dir: &str, cfg: &VaultConfig, is_zh: bool) -> (String, String, String) {
     let me = norm_rel(&cfg.roles.me);
     let env = norm_rel(&cfg.roles.env);
     let craft = norm_rel(&cfg.roles.craft);
     let projects = norm_rel(&cfg.roles.projects);
 
-    let (title, purpose, hints) = if dir == me {
+    if dir == me {
         if is_zh {
             (
-                "个人与偏好",
-                "跨项目的身份、沟通习惯、视觉审美与日常工作方式。",
-                "常用槽位：`CORE.md`（身份与角色 / 沟通与交付 / 边界与语言）、`taste-*.md`、`habits-*.md`（有真实内容时再创建）。",
+                "个人与偏好".to_string(),
+                "跨项目的身份、沟通习惯、视觉审美与日常工作方式。".to_string(),
+                "常用槽位：`CORE.md`（身份与角色 / 沟通与交付 / 边界与语言）、`taste-*.md`、`habits-*.md`（有真实内容时再创建）。".to_string(),
             )
         } else {
             (
-                "Profile & Taste",
-                "Cross-project identity, communication contract, visual taste, and working habits.",
-                "Canonical slots: `CORE.md` (Identity & Role / Communication & Delivery / Working Boundaries & Language), `taste-*.md`, `habits-*.md` (create only when evidence exists).",
+                "Profile & Taste".to_string(),
+                "Cross-project identity, communication contract, visual taste, and working habits.".to_string(),
+                "Canonical slots: `CORE.md` (Identity & Role / Communication & Delivery / Working Boundaries & Language), `taste-*.md`, `habits-*.md` (create only when evidence exists).".to_string(),
             )
         }
     } else if dir == env {
         if is_zh {
             (
-                "本机与工具环境",
-                "主力机、工具链、远端实例与跨项目环境边界（不含密钥或私人连接参数）。",
-                "常用槽位：`local-machine.md`、`toolchains.md`、`remote-hosts.md`、`<capability>.md`（有真实内容时再创建）。",
+                "本机与工具环境".to_string(),
+                "主力机、工具链、远端实例与跨项目环境边界（不含密钥或私人连接参数）。".to_string(),
+                "常用槽位：`local-machine.md`、`toolchains.md`、`remote-hosts.md`、`<capability>.md`（有真实内容时再创建）。".to_string(),
             )
         } else {
             (
-                "Environment & Capabilities",
-                "Local host facts, toolchains, remote hosts, and non-secret capability notes.",
-                "Canonical slots: `local-machine.md`, `toolchains.md`, `remote-hosts.md`, `<capability>.md` (create only when evidence exists).",
+                "Environment & Capabilities".to_string(),
+                "Local host facts, toolchains, remote hosts, and non-secret capability notes.".to_string(),
+                "Canonical slots: `local-machine.md`, `toolchains.md`, `remote-hosts.md`, `<capability>.md` (create only when evidence exists).".to_string(),
             )
         }
     } else if dir == craft {
         if is_zh {
             (
-                "可复用经验",
-                "跨项目通用的踩坑记录、排障思路与已验证做法。",
-                "按主题拆分为 `<topic>.md` 或 `<domain>/<topic>.md`；每篇写清 `read_when` 触发条件与排除边界。",
+                "可复用经验".to_string(),
+                "跨项目通用的踩坑记录、排障思路与已验证做法。".to_string(),
+                "按主题拆分为 `<topic>.md` 或 `<domain>/<topic>.md`；每篇写清 `read_when` 触发条件与排除边界。".to_string(),
             )
         } else {
             (
-                "Reusable Craft",
-                "Cross-project pitfalls, diagnostic paths, and verified engineering lessons.",
-                "Split by topic as `<topic>.md` or `<domain>/<topic>.md`, each with explicit `read_when` triggers.",
+                "Reusable Craft".to_string(),
+                "Cross-project pitfalls, diagnostic paths, and verified engineering lessons.".to_string(),
+                "Split by topic as `<topic>.md` or `<domain>/<topic>.md`, each with explicit `read_when` triggers.".to_string(),
             )
         }
     } else if dir == projects {
         if is_zh {
             (
-                "项目笔记",
-                "各项目的个人视角概览、偏好取舍与本机验证边界（新开发者改动代码必需的规格放进代码仓库）。",
-                "常用结构：`<slug>/README.md`；当确有独立检索价值时再拆 `decisions.md`、`verification.md` 或 `<topic>.md`。",
+                "项目笔记".to_string(),
+                "各项目的个人视角概览、偏好取舍与本机验证边界（新开发者改动代码必需的规格放进代码仓库）。".to_string(),
+                "常用结构：`<slug>/README.md`；当确有独立检索价值时再拆 `decisions.md`、`verification.md` 或 `<topic>.md`。".to_string(),
             )
         } else {
             (
-                "Projects",
-                "Owner-facing project overlays, personal trade-offs, and local verification gaps (repo-required specs live in the repo).",
-                "Structure: `<slug>/README.md`; split `decisions.md`, `verification.md`, or `<topic>.md` only when independently useful.",
+                "Projects".to_string(),
+                "Owner-facing project overlays, personal trade-offs, and local verification gaps (repo-required specs live in the repo).".to_string(),
+                "Structure: `<slug>/README.md`; split `decisions.md`, `verification.md`, or `<topic>.md` only when independently useful.".to_string(),
             )
         }
     } else {
-        let name = dir.rsplit('/').next().unwrap_or(dir);
+        let name = dir.rsplit('/').next().unwrap_or(dir).to_string();
         if is_zh {
-            (name, "目录索引（由 CLI 同步受管区块，区块外手写说明会完整保留）。", "")
+            (
+                name,
+                String::new(),
+                "目录索引（由 CLI 同步受管区块，区块外手写说明会完整保留）。".to_string(),
+            )
         } else {
-            (name, "Directory index (CLI maintains the bounded block; prose outside markers is preserved).", "")
+            (
+                name,
+                String::new(),
+                "Directory index (CLI maintains the bounded block; prose outside markers is preserved).".to_string(),
+            )
         }
-    };
-
-    let mut s = format!("# {title}\n\n{purpose}\n");
-    if !hints.is_empty() {
-        s.push_str(&format!("\n{hints}\n"));
     }
+}
+
+fn domain_index_scaffold(dir: &str, cfg: &VaultConfig, is_zh: bool) -> String {
+    let (title, purpose, footer) = domain_index_parts(dir, cfg, is_zh);
+    let mut s = format!("# {title}\n");
+    if !purpose.is_empty() {
+        s.push_str(&format!("\n{purpose}\n"));
+    }
+    s.push_str(&format!("\n{INDEX_START}\n{INDEX_END}\n"));
+    if !footer.is_empty() {
+        s.push_str(&format!("\n{footer}\n"));
+    }
+    s
+}
+
+/// Exact untouched `0.0.15`-`0.0.16` scaffold layout (footer/hints above markers).
+fn legacy_domain_index_scaffold(dir: &str, cfg: &VaultConfig, is_zh: bool) -> String {
+    let (title, purpose, footer) = domain_index_parts(dir, cfg, is_zh);
+    let mut s = if !purpose.is_empty() {
+        format!("# {title}\n\n{purpose}\n\n{footer}\n")
+    } else {
+        format!("# {title}\n\n{footer}\n")
+    };
     s.push_str(&format!("\n{INDEX_START}\n{INDEX_END}\n"));
     s
 }
@@ -434,36 +460,19 @@ pub(crate) fn init_indexes(
 }
 
 fn replace_index_block(existing: &str, block_inner: &str) -> Result<String> {
-    let lines: Vec<String> = existing
-        .split('\n')
-        .map(|l| l.strip_suffix('\r').unwrap_or(l).to_string())
-        .collect();
     let new_block = if block_inner.is_empty() {
-        format!("{INDEX_START}\n{INDEX_END}")
+        format!("{INDEX_START}\n{INDEX_END}\n")
     } else {
-        format!("{INDEX_START}\n{block_inner}\n{INDEX_END}")
+        format!("{INDEX_START}\n{block_inner}\n{INDEX_END}\n")
     };
-    if let Some((start, end)) = find_index_marker_pair(&lines)? {
-        let before = lines[..start].join("\n");
-        let after = lines[end + 1..].join("\n");
-        let mut out = String::new();
-        if !before.trim_end().is_empty() {
-            out.push_str(before.trim_end());
-            out.push_str("\n\n");
-        }
-        out.push_str(&new_block);
-        if !after.trim_matches('\n').is_empty() {
-            out.push_str("\n\n");
-            out.push_str(after.trim_matches('\n'));
-        }
-        out.push('\n');
-        Ok(out)
+    if let Some((prefix, _, suffix)) = split_exact_index_markers(existing)? {
+        Ok(format!("{prefix}{new_block}{suffix}"))
     } else {
         let trimmed = existing.trim_end();
         if trimmed.is_empty() {
-            Ok(format!("{new_block}\n"))
+            Ok(new_block)
         } else {
-            Ok(format!("{trimmed}\n\n{new_block}\n"))
+            Ok(format!("{trimmed}\n\n{new_block}"))
         }
     }
 }
@@ -498,21 +507,35 @@ fn split_exact_index_markers(existing: &str) -> Result<Option<(&str, &str, &str)
     )))
 }
 
-fn maybe_localize_scaffold(
+fn maybe_upgrade_or_localize_scaffold(
     existing: &str,
     dir: &str,
     cfg: &VaultConfig,
     target_is_zh: bool,
+    lang_confirmed: bool,
 ) -> Result<Option<String>> {
     let Some((prefix, inner, suffix)) = split_exact_index_markers(existing)? else {
         return Ok(None);
     };
-    let other_scaffold = domain_index_scaffold(dir, cfg, !target_is_zh);
-    let Some((other_prefix, _, other_suffix)) = split_exact_index_markers(&other_scaffold)? else {
-        return Ok(None);
+    let candidates: Vec<String> = if lang_confirmed {
+        vec![
+            domain_index_scaffold(dir, cfg, !target_is_zh),
+            legacy_domain_index_scaffold(dir, cfg, target_is_zh),
+            legacy_domain_index_scaffold(dir, cfg, !target_is_zh),
+        ]
+    } else {
+        // While language is TBD, only upgrade untouched English 0.0.15-0.0.16 layout in place.
+        vec![legacy_domain_index_scaffold(dir, cfg, false)]
     };
-    if prefix == other_prefix && suffix == other_suffix {
-        let target_scaffold = domain_index_scaffold(dir, cfg, target_is_zh);
+    let matched = candidates.iter().any(|cand| {
+        matches!(
+            split_exact_index_markers(cand),
+            Ok(Some((cand_prefix, _, cand_suffix))) if prefix == cand_prefix && suffix == cand_suffix
+        )
+    });
+    if matched {
+        let dest_is_zh = if lang_confirmed { target_is_zh } else { false };
+        let target_scaffold = domain_index_scaffold(dir, cfg, dest_is_zh);
         let Some((target_prefix, _, target_suffix)) = split_exact_index_markers(&target_scaffold)? else {
             return Ok(None);
         };
@@ -582,12 +605,14 @@ pub(crate) fn sync_vault_indexes_with_protected(
         let next_content = if exists {
             let existing = fs::read_to_string(cfg.vault_root.join(rel_path))
                 .map_err(|e| format!("failed to read '{rel}': {e}"))?;
-            let base = if lang_confirmed {
-                maybe_localize_scaffold(&existing, dir, &cfg.vault_config, is_zh)?
-                    .unwrap_or_else(|| existing.clone())
-            } else {
-                existing.clone()
-            };
+            let base = maybe_upgrade_or_localize_scaffold(
+                &existing,
+                dir,
+                &cfg.vault_config,
+                is_zh,
+                lang_confirmed,
+            )?
+            .unwrap_or_else(|| existing.clone());
             let replaced = replace_index_block(&base, &block_inner)?;
             if replaced == existing {
                 continue;

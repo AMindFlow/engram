@@ -2408,3 +2408,86 @@ fn opt_pass_16_localized_index_link_labels() {
     assert!(proj_idx_en.contains("· [index](proj-x/INDEX.md)"), "{proj_idx_en}");
     assert_eq!(f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap().status.code(), Some(0));
 }
+
+#[test]
+fn opt_pass_17_entries_first_index_scaffold_and_safe_upgrade() {
+    let f = TempFixture::new();
+    let vault = f.0.join("vault");
+    let cfg = f.0.join("cfg.toml");
+    assert!(f.cli().args(["init", "--target", vault.to_str().unwrap(), "--obsidian"]).output().unwrap().status.success());
+    fs::write(&cfg, format!("host = \"h17\"\ndefault_vault = {:?}\n", vault.to_str().unwrap())).unwrap();
+
+    // 1. Fresh `init` places managed block BEFORE canonical slot hints (entries-first).
+    let me_init = fs::read_to_string(vault.join("10-me/INDEX.md")).unwrap();
+    let start_pos = me_init.find("<!-- engram:index:start -->").unwrap();
+    let end_pos = me_init.find("<!-- engram:index:end -->").unwrap();
+    let hints_pos = me_init.find("Canonical slots:").unwrap();
+    assert!(start_pos < end_pos && end_pos < hints_pos, "expected entries before hints:\n{me_init}");
+
+    // Lazy subdir INDEX.md puts CLI-sync notice in footer, not above entries.
+    assert!(f.cli().args(["bind", "proj-y", "--type", "infra", "--config", cfg.to_str().unwrap(), "--doc-lang", "English", "--summary", "Project Y"]).output().unwrap().status.success());
+    assert!(f.cli().args(["new", "note", "proj-y/decisions", "--config", cfg.to_str().unwrap(), "--read-when", "reviewing Project Y choices", "--summary", "Decisions", "--body", "Choice."]).output().unwrap().status.success());
+    let sub_idx = fs::read_to_string(vault.join("40-projects/proj-y/INDEX.md")).unwrap();
+    let sub_start = sub_idx.find("<!-- engram:index:start -->").unwrap();
+    let sub_end = sub_idx.find("<!-- engram:index:end -->").unwrap();
+    let sub_note = sub_idx.find("Directory index (CLI maintains").unwrap();
+    assert!(sub_start < sub_end && sub_end < sub_note, "expected subdir entries before sync note:\n{sub_idx}");
+
+    // 2. While TBD, untouched legacy English 0.0.15-0.0.16 scaffolds upgrade in place (without flipping language),
+    //    whereas a 1-byte customized legacy scaffold is preserved untouched.
+    let legacy_en_env = "# Environment & Capabilities\n\nLocal host facts, toolchains, remote hosts, and non-secret capability notes.\n\nCanonical slots: `local-machine.md`, `toolchains.md`, `remote-hosts.md`, `<capability>.md` (create only when evidence exists).\n\n<!-- engram:index:start -->\n<!-- engram:index:end -->\n";
+    let legacy_en_craft = "# Reusable Craft\n\nCross-project pitfalls, diagnostic paths, and verified engineering lessons.\n\nSplit by topic as `<topic>.md` or `<domain>/<topic>.md`, each with explicit `read_when` triggers.\n\n<!-- engram:index:start -->\n<!-- engram:index:end -->\n \n";
+    fs::write(vault.join("20-env/INDEX.md"), legacy_en_env).unwrap();
+    fs::write(vault.join("30-craft/INDEX.md"), legacy_en_craft).unwrap();
+
+    let up_tbd = f.cli().args(["index", "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert_eq!(up_tbd.status.code(), Some(0), "{up_tbd:?}");
+    let env_after_tbd = fs::read_to_string(vault.join("20-env/INDEX.md")).unwrap();
+    assert!(env_after_tbd.find("<!-- engram:index:end -->").unwrap() < env_after_tbd.find("Canonical slots:").unwrap(), "{env_after_tbd}");
+    let craft_after_tbd = fs::read_to_string(vault.join("30-craft/INDEX.md")).unwrap();
+    assert!(craft_after_tbd.find("Split by topic").unwrap() < craft_after_tbd.find("<!-- engram:index:start -->").unwrap(), "customized legacy file must stay untouched:\n{craft_after_tbd}");
+
+    // Untouched legacy Chinese scaffold stays untouched while TBD!
+    let legacy_zh_proj = "# 项目笔记\n\n各项目的个人视角概览、偏好取舍与本机验证边界（新开发者改动代码必需的规格放进代码仓库）。\n\n常用结构：`<slug>/README.md`；当确有独立检索价值时再拆 `decisions.md`、`verification.md` 或 `<topic>.md`。\n\n<!-- engram:index:start -->\n- [proj-y](proj-y/README.md) — Project Y · [index](proj-y/INDEX.md)\n<!-- engram:index:end -->\n";
+    fs::write(vault.join("40-projects/INDEX.md"), legacy_zh_proj).unwrap();
+    assert!(f.cli().args(["index", "--config", cfg.to_str().unwrap()]).output().unwrap().status.success());
+    let proj_still_legacy = fs::read_to_string(vault.join("40-projects/INDEX.md")).unwrap();
+    assert!(proj_still_legacy.find("常用结构：").unwrap() < proj_still_legacy.find("<!-- engram:index:start -->").unwrap(), "TBD must not touch legacy Chinese scaffold:\n{proj_still_legacy}");
+
+    // 3. Once language is confirmed as 简体中文, untouched legacy Chinese & current English scaffolds all upgrade to entries-first Chinese.
+    let placeholder = "TBD (confirm with the user after installing engram and before writing the first global vault note, then replace TBD here with the agreed language, e.g., 中文 or English).";
+    let agents = fs::read_to_string(vault.join("AGENTS.md")).unwrap();
+    fs::write(vault.join("AGENTS.md"), agents.replace(placeholder, "简体中文")).unwrap();
+    assert!(f.cli().args(["index", "--config", cfg.to_str().unwrap()]).output().unwrap().status.success());
+
+    let proj_zh = fs::read_to_string(vault.join("40-projects/INDEX.md")).unwrap();
+    assert!(proj_zh.find("<!-- engram:index:end -->").unwrap() < proj_zh.find("常用结构：").unwrap(), "{proj_zh}");
+    assert!(proj_zh.contains("· [目录](proj-y/INDEX.md)"), "{proj_zh}");
+    let env_zh = fs::read_to_string(vault.join("20-env/INDEX.md")).unwrap();
+    assert!(env_zh.find("<!-- engram:index:end -->").unwrap() < env_zh.find("常用槽位：").unwrap(), "{env_zh}");
+    let sub_zh = fs::read_to_string(vault.join("40-projects/proj-y/INDEX.md")).unwrap();
+    assert!(sub_zh.find("<!-- engram:index:end -->").unwrap() < sub_zh.find("目录索引（由 CLI").unwrap(), "{sub_zh}");
+    // Customized 30-craft/INDEX.md remains untouched English.
+    let craft_still = fs::read_to_string(vault.join("30-craft/INDEX.md")).unwrap();
+    assert!(craft_still.contains("# Reusable Craft"), "{craft_still}");
+
+    // Strictly idempotent on second run and clean under check --strict.
+    let idem = f.cli().args(["index", "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert!(String::from_utf8_lossy(&idem.stdout).contains("up to date"), "{idem:?}");
+    assert_eq!(f.cli().args(["check", "--strict", "--config", cfg.to_str().unwrap()]).output().unwrap().status.code(), Some(0));
+
+    // 4. CRLF and extra trailing blank lines outside markers stay preserved verbatim and never cause two-run migration.
+    let legacy_crlf = "# Environment & Capabilities\r\n\r\nLocal host facts, toolchains, remote hosts, and non-secret capability notes.\r\n\r\nCanonical slots: `local-machine.md`, `toolchains.md`, `remote-hosts.md`, `<capability>.md` (create only when evidence exists).\r\n\r\n<!-- engram:index:start -->\r\n<!-- engram:index:end -->\r\n";
+    let legacy_extra_nl = "# 可复用经验\n\n跨项目通用的踩坑记录、排障思路与已验证做法。\n\n按主题拆分为 `<topic>.md` 或 `<domain>/<topic>.md`；每篇写清 `read_when` 触发条件与排除边界。\n\n<!-- engram:index:start -->\n<!-- engram:index:end -->\n\n";
+    fs::write(vault.join("20-env/INDEX.md"), legacy_crlf).unwrap();
+    fs::write(vault.join("30-craft/INDEX.md"), legacy_extra_nl).unwrap();
+    assert!(f.cli().args(["index", "--config", cfg.to_str().unwrap()]).output().unwrap().status.success());
+    let env_r1 = fs::read_to_string(vault.join("20-env/INDEX.md")).unwrap();
+    let craft_r1 = fs::read_to_string(vault.join("30-craft/INDEX.md")).unwrap();
+    assert!(env_r1.contains("Canonical slots:") && env_r1.contains("\r\n"), "CRLF legacy scaffold must remain untouched:\n{env_r1:?}");
+    assert_eq!(craft_r1, legacy_extra_nl, "extra trailing blank line must remain untouched");
+    let idem2 = f.cli().args(["index", "--config", cfg.to_str().unwrap()]).output().unwrap();
+    assert!(String::from_utf8_lossy(&idem2.stdout).contains("up to date"), "second run must not rewrite again: {idem2:?}");
+    assert_eq!(fs::read_to_string(vault.join("20-env/INDEX.md")).unwrap(), env_r1);
+    assert_eq!(fs::read_to_string(vault.join("30-craft/INDEX.md")).unwrap(), craft_r1);
+}
