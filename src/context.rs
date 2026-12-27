@@ -12,6 +12,7 @@ use std::path::Path;
 pub struct PreviewItem {
     pub id: Option<String>,
     pub kind: Option<String>,
+    pub tier: String,
     pub path: String,
     pub summary: String,
     pub facets: Vec<String>,
@@ -53,6 +54,9 @@ pub struct ContextReceipt {
     pub missing_required: Vec<MissingRequired>,
     pub warnings: Vec<String>,
     pub inbox_pending: usize,
+    pub atom_overflow_count: usize,
+    pub populated_indexes: Vec<String>,
+    pub available_facets: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -257,6 +261,16 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         }
     }
 
+    fn doc_cost(doc: &VaultDoc, body: &str) -> usize {
+        let meta_cost = doc.meta.summary.as_deref().map_or(0, |s| s.chars().count())
+            + doc.meta.category.as_deref().map_or(0, |s| s.chars().count())
+            + doc.meta.scope.as_deref().map_or(0, |s| s.chars().count())
+            + doc.meta.source.as_deref().map_or(0, |s| s.chars().count())
+            + doc.meta.created.as_deref().map_or(0, |s| s.chars().count())
+            + doc.meta.updated.as_deref().map_or(0, |s| s.chars().count())
+            + doc.meta.facets.iter().map(|s| s.chars().count() + 1).sum::<usize>();
+        meta_cost + body.chars().count()
+    }
     struct DocAccum {
         used_chars: usize,
         omitted_chars: usize,
@@ -285,20 +299,14 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
                 return true;
             }
             let body = strip_html_comments(&doc.body());
-            let meta_cost = doc.meta.summary.as_deref().map_or(0, |s| s.chars().count())
-                + doc.meta.category.as_deref().map_or(0, |s| s.chars().count())
-                + doc.meta.scope.as_deref().map_or(0, |s| s.chars().count())
-                + doc.meta.source.as_deref().map_or(0, |s| s.chars().count())
-                + doc.meta.created.as_deref().map_or(0, |s| s.chars().count())
-                + doc.meta.updated.as_deref().map_or(0, |s| s.chars().count())
-                + doc.meta.facets.iter().map(|s| s.chars().count() + 1).sum::<usize>();
-            let cost = meta_cost + body.chars().count();
+            let cost = doc_cost(doc, &body);
             if self.used_chars + cost > budget {
                 if self.omitted_doc_indices.insert(idx) {
                     self.omitted_chars = self.omitted_chars.saturating_add(cost);
                     self.omitted_by_budget.push(PreviewItem {
                         id: doc.meta.id.clone(),
                         kind: doc.meta.kind.clone(),
+                        tier: "budget-omitted".to_string(),
                         path: doc.rel_path.clone(),
                         summary: doc.meta.summary.clone().unwrap_or_default(),
                         facets: doc.meta.facets.clone(),
@@ -469,7 +477,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         }
     }
 
-    // 3. Matched project doc + same-directory facet-matched siblings.
+    // 3. Matched project README only (peer sub-notes route via L1 Available to Read unless --require'd).
     let mut bound_caps: Vec<String> = Vec::new();
     let mut bound_applies: Vec<String> = Vec::new();
     if let Some(pidx) = matched_idx {
@@ -477,38 +485,6 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         bound_caps = pdoc.meta.requires_cap.clone();
         bound_applies = pdoc.meta.applies.clone();
         acc.add(&vault, cfg, budget, "project", pidx, pdoc, true, &mut warnings);
-
-        let parent = Path::new(&pdoc.rel_path)
-            .parent()
-            .map(|p| norm_rel(&p.to_string_lossy()))
-            .filter(|s| !s.is_empty());
-        if let Some(ref pdir) = parent {
-            let prefix = format!("{pdir}/");
-            for (idx, doc) in vault.docs.iter().enumerate() {
-                if idx == pidx || !doc.rel_path.starts_with(&prefix) {
-                    continue;
-                }
-                if !doc_is_active(doc, &vault) {
-                    continue;
-                }
-                if matches!(
-                    doc.meta.kind.as_deref(),
-                    Some("atom" | "draft" | "brief" | "project")
-                ) {
-                    continue;
-                }
-                let include = if doc.meta.kind.as_deref() == Some("note") {
-                    facets_overlap(&doc.meta.facets, &active_facets)
-                } else {
-                    active_facets.is_empty()
-                        || doc.meta.facets.is_empty()
-                        || facets_overlap(&doc.meta.facets, &active_facets)
-                };
-                if include {
-                    acc.add(&vault, cfg, budget, "project", idx, doc, true, &mut warnings);
-                }
-            }
-        }
     }
 
     // 4. Bound requires_cap capability docs + Local Capability Resolver.
@@ -544,13 +520,40 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         ));
     }
 
-    // 5. Bound applies taste/craft docs.
+    // 4.5 Explicit --require docs (bypass automatic L1 routing and atom caps).
+    let mut seen_req_load = BTreeSet::new();
+    for req_id in &required_ids {
+        if !seen_req_load.insert(req_id.clone()) {
+            continue;
+        }
+        if let Some(idxs) = vault.id_index.get(req_id).filter(|v| v.len() == 1) {
+            let ridx = idxs[0];
+            if doc_is_active(&vault.docs[ridx], &vault) {
+                acc.add(&vault, cfg, budget, "required", ridx, &vault.docs[ridx], true, &mut warnings);
+                continue;
+            }
+        }
+        // If --require names an incorporated atom, load its active unique incorporating owner doc.
+        if let Some(owners) = vault.incorporated_by.get(req_id) {
+            for owner_id in owners {
+                if let Some(idxs) = vault.id_index.get(owner_id).filter(|v| v.len() == 1) {
+                    let oidx = idxs[0];
+                    if doc_is_active(&vault.docs[oidx], &vault) {
+                        acc.add(&vault, cfg, budget, "required", oidx, &vault.docs[oidx], true, &mut warnings);
+                    }
+                }
+            }
+        }
+    }
+
+    // 5. Validate bound `applies` references (routed to L1 `bound` tier instead of eager L0 load).
+    let mut bound_apply_indices: Vec<usize> = Vec::new();
     for apply_id in &bound_applies {
         if let Some(idxs) = vault.id_index.get(apply_id) {
             if idxs.len() == 1 {
                 let doc = &vault.docs[idxs[0]];
                 if doc_is_active(doc, &vault) {
-                    acc.add(&vault, cfg, budget, "applied", idxs[0], doc, true, &mut warnings);
+                    bound_apply_indices.push(idxs[0]);
                 } else {
                     warnings.push(format!("bound guidance '{apply_id}' is inactive or suppressed"));
                 }
@@ -562,7 +565,6 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         }
     }
 
-    // 5.5 Auto-load facet-matched personal/global `kind: taste` docs so distilled taste rules apply cross-project.
     let projects_prefix = norm_rel(&cfg.vault_config.roles.projects);
     let is_global_evergreen = |doc: &VaultDoc| -> bool {
         let in_projects = !projects_prefix.is_empty()
@@ -573,32 +575,25 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
                     .is_some_and(|r| r.starts_with('/')));
         !in_projects && doc.meta.scope.as_deref().is_none_or(|s| s == "global")
     };
-    let matched_parent = matched_idx.and_then(|i| Path::new(&vault.docs[i].rel_path).parent());
-    if !active_facets.is_empty() {
-        let taste_idxs: Vec<usize> = vault
-            .docs
-            .iter()
-            .enumerate()
-            .filter(|(_, doc)| {
-                doc.meta.kind.as_deref() == Some("taste")
-                    && doc_is_active(doc, &vault)
-                    && is_global_evergreen(doc)
-                    && facets_overlap(&doc.meta.facets, &active_facets)
-            })
-            .map(|(i, _)| i)
-            .collect();
-        for idx in taste_idxs {
-            acc.add(&vault, cfg, budget, "taste", idx, &vault.docs[idx], true, &mut warnings);
-        }
-    }
+    let matched_parent = matched_idx.and_then(|i| {
+        Path::new(&vault.docs[i].rel_path)
+            .parent()
+            .map(|p| norm_rel(&p.to_string_lossy()))
+            .filter(|s| !s.is_empty())
+    });
+    let in_matched_project = |rel: &str| -> bool {
+        matched_parent.as_deref().is_some_and(|pdir| {
+            norm_rel(rel)
+                .strip_prefix(pdir)
+                .is_some_and(|rest| rest.starts_with('/'))
+        })
+    };
 
-    // 6. Active non-suppressed atoms matching scope + facets.
+    // 6. Active non-suppressed atoms matching scope + facets (bounded in L0; overflow routes to L1).
     let mut candidate_atoms: Vec<usize> = Vec::new();
     let mut suppressed_records: Vec<SuppressedRecord> = Vec::new();
     let mut missing_cap_docs: BTreeSet<String> = BTreeSet::new();
     let mut deferred_incorporated: Vec<(usize, String, Vec<String>)> = Vec::new();
-    let mut owner_docs_to_load: Vec<usize> = Vec::new();
-    let mut seen_owner_docs: BTreeSet<usize> = BTreeSet::new();
     for (idx, doc) in vault.docs.iter().enumerate() {
         if doc.meta.kind.as_deref() != Some("atom") || doc.frontmatter_error.is_some() {
             continue;
@@ -647,28 +642,6 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
                 continue;
             }
             if let Some(owners) = vault.incorporated_by.get(id) {
-                for owner_id in owners {
-                    if let Some(owner_idx) = vault
-                        .id_index
-                        .get(owner_id)
-                        .filter(|v| v.len() == 1)
-                        .map(|v| v[0])
-                    {
-                        let owner_doc = &vault.docs[owner_idx];
-                        let same_matched_dir = matched_parent
-                            .is_some_and(|p| Path::new(&owner_doc.rel_path).parent() == Some(p));
-                        let allowed_owner = doc_is_active(owner_doc, &vault)
-                            && ((matches!(
-                                owner_doc.meta.kind.as_deref(),
-                                Some("core" | "taste" | "craft" | "capability")
-                            ) && (is_global_evergreen(owner_doc) || same_matched_dir))
-                                || (owner_doc.meta.kind.as_deref() == Some("project")
-                                    && matched_idx == Some(owner_idx)));
-                        if allowed_owner && seen_owner_docs.insert(owner_idx) {
-                            owner_docs_to_load.push(owner_idx);
-                        }
-                    }
-                }
                 deferred_incorporated.push((idx, id.to_string(), owners.clone()));
                 continue;
             }
@@ -692,19 +665,37 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         candidate_atoms.push(idx);
     }
 
-    // Attempt to load eligible incorporating docs BEFORE deciding atom suppression.
-    for owner_idx in owner_docs_to_load {
-        acc.add(&vault, cfg, budget, "incorporated", owner_idx, &vault.docs[owner_idx], true, &mut warnings);
-    }
+    // Suppress atoms covered by L0-loaded OR L1-discoverable owner docs without pulling L1 docs into L0.
     let mut keep_raw_atoms: Vec<usize> = Vec::new();
     for (idx, id, owners) in deferred_incorporated {
         let covered = owners.iter().any(|owner_id| {
-            acc.loaded_id_set.contains(owner_id)
-                || vault
-                    .id_index
-                    .get(owner_id)
-                    .filter(|v| v.len() == 1)
-                    .is_some_and(|v| acc.omitted_doc_indices.contains(&v[0]))
+            if acc.loaded_id_set.contains(owner_id) {
+                return true;
+            }
+            if let Some(owner_idx) = vault
+                .id_index
+                .get(owner_id)
+                .filter(|v| v.len() == 1)
+                .map(|v| v[0])
+            {
+                if acc.omitted_doc_indices.contains(&owner_idx) {
+                    return true;
+                }
+                let owner_doc = &vault.docs[owner_idx];
+                let same_matched_dir = in_matched_project(&owner_doc.rel_path);
+                let discoverable_owner = doc_is_active(owner_doc, &vault)
+                    && ((matches!(
+                        owner_doc.meta.kind.as_deref(),
+                        Some("core" | "taste" | "craft" | "capability")
+                    ) && (is_global_evergreen(owner_doc) || same_matched_dir))
+                        || (owner_doc.meta.kind.as_deref() == Some("note") && same_matched_dir)
+                        || (owner_doc.meta.kind.as_deref() == Some("project")
+                            && matched_idx == Some(owner_idx)));
+                if discoverable_owner {
+                    return true;
+                }
+            }
+            false
         });
         if covered {
             suppressed_records.push(SuppressedRecord {
@@ -752,8 +743,27 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
             .then_with(|| da.meta.id.cmp(&db.meta.id))
     });
 
+    const MAX_AUTO_ATOMS: usize = 10;
+    let max_atom_chars: usize = budget.saturating_mul(30) / 100;
+    let mut auto_atoms_loaded = 0usize;
+    let mut auto_atom_chars = 0usize;
+    let mut atom_overflow_indices: Vec<usize> = Vec::new();
+
     for &idx in &candidate_atoms {
-        acc.add(&vault, cfg, budget, "atom", idx, &vault.docs[idx], true, &mut warnings);
+        if acc.loaded_doc_indices.contains(&idx) || acc.omitted_doc_indices.contains(&idx) {
+            continue;
+        }
+        let doc = &vault.docs[idx];
+        let body = strip_html_comments(&doc.body());
+        let cost = doc_cost(doc, &body);
+        if auto_atoms_loaded >= MAX_AUTO_ATOMS || auto_atom_chars.saturating_add(cost) > max_atom_chars {
+            atom_overflow_indices.push(idx);
+            continue;
+        }
+        if acc.add(&vault, cfg, budget, "atom", idx, doc, true, &mut warnings) {
+            auto_atoms_loaded += 1;
+            auto_atom_chars = auto_atom_chars.saturating_add(cost);
+        }
     }
     let DocAccum {
         used_chars,
@@ -771,14 +781,54 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
     // compatibility and let models adjudicate contradictions from loaded authority/recency evidence.
     let conflicts: Vec<String> = Vec::new();
     let inbox_pending = crate::inbox::count_pending_atoms(&vault);
+    let populated_indexes = crate::index::populated_index_paths(&vault, &cfg.vault_config);
+    let mut facet_set = BTreeSet::new();
+    for doc in &vault.docs {
+        if doc_is_active(doc, &vault) {
+            for f in &doc.meta.facets {
+                let lf = f.trim().to_ascii_lowercase();
+                if !lf.is_empty() {
+                    facet_set.insert(lf);
+                }
+            }
+        }
+    }
+    let available_facets: Vec<String> = facet_set.into_iter().collect();
 
-    // 7. Preview-only list for unloaded project sub-notes and facet-matched taste/capability/craft docs.
-    // Skip docs already loaded OR already listed in omitted_by_budget.
+    // 7. Ranked L1 `Available to Read` (strictly deduplicated against L0 and omitted_by_budget).
+    // Tiers: bound (applies) -> project (same-dir peers) -> matched (facet overlap) -> discoverable (all remaining globals) -> atom-overflow.
     let mut previews = Vec::new();
     let mut previewed_indices = BTreeSet::new();
-    const MAX_PROJECT_NOTE_PREVIEWS: usize = 20;
-    if let Some(parent) = matched_parent {
-        let mut proj_notes: Vec<(usize, &VaultDoc)> = vault
+    let push_preview = |idx: usize,
+                        tier: &str,
+                        previews: &mut Vec<PreviewItem>,
+                        seen: &mut BTreeSet<usize>| {
+        if loaded_doc_indices.contains(&idx)
+            || omitted_doc_indices.contains(&idx)
+            || !seen.insert(idx)
+        {
+            return;
+        }
+        let doc = &vault.docs[idx];
+        previews.push(PreviewItem {
+            id: doc.meta.id.clone(),
+            kind: doc.meta.kind.clone(),
+            tier: tier.to_string(),
+            path: doc.rel_path.clone(),
+            summary: doc.meta.summary.clone().unwrap_or_default(),
+            facets: doc.meta.facets.clone(),
+            read_when: doc.meta.read_when.clone(),
+        });
+    };
+
+    // Tier 1: bound `applies`.
+    for idx in bound_apply_indices {
+        push_preview(idx, "bound", &mut previews, &mut previewed_indices);
+    }
+
+    // Tier 2: matched project peer notes including nested subdirs (never leak other projects' sub-notes).
+    if matched_parent.is_some() {
+        let mut proj_peers: Vec<(bool, usize, &VaultDoc)> = vault
             .docs
             .iter()
             .enumerate()
@@ -786,49 +836,58 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
                 !loaded_doc_indices.contains(idx)
                     && !omitted_doc_indices.contains(idx)
                     && doc_is_active(doc, &vault)
-                    && doc.kind() == "note"
-                    && Path::new(&doc.rel_path).parent() == Some(parent)
+                    && in_matched_project(&doc.rel_path)
+                    && !matches!(
+                        doc.meta.kind.as_deref(),
+                        Some("atom" | "draft" | "brief" | "project")
+                    )
+            })
+            .map(|(idx, doc)| {
+                let overlap = facets_overlap(&doc.meta.facets, &active_facets);
+                (overlap, idx, doc)
             })
             .collect();
-        proj_notes.sort_by(|(_, a), (_, b)| a.rel_path.cmp(&b.rel_path));
-        for (idx, doc) in proj_notes.into_iter().take(MAX_PROJECT_NOTE_PREVIEWS) {
-            previewed_indices.insert(idx);
-            previews.push(PreviewItem {
-                id: doc.meta.id.clone(),
-                kind: doc.meta.kind.clone(),
-                path: doc.rel_path.clone(),
-                summary: doc.meta.summary.clone().unwrap_or_default(),
-                facets: doc.meta.facets.clone(),
-                read_when: doc.meta.read_when.clone(),
-            });
+        proj_peers.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.2.rel_path.cmp(&b.2.rel_path)));
+        for (_, idx, _) in proj_peers {
+            push_preview(idx, "project", &mut previews, &mut previewed_indices);
         }
     }
-    if !active_facets.is_empty() {
-        for (idx, doc) in vault.docs.iter().enumerate() {
-            if loaded_doc_indices.contains(&idx)
-                || omitted_doc_indices.contains(&idx)
-                || previewed_indices.contains(&idx)
-                || !doc_is_active(doc, &vault)
-            {
-                continue;
-            }
-            if !matches!(
-                doc.meta.kind.as_deref(),
-                Some("taste" | "capability" | "craft")
-            ) {
-                continue;
-            }
-            if facets_overlap(&doc.meta.facets, &active_facets) {
-                previews.push(PreviewItem {
-                    id: doc.meta.id.clone(),
-                    kind: doc.meta.kind.clone(),
-                    path: doc.rel_path.clone(),
-                    summary: doc.meta.summary.clone().unwrap_or_default(),
-                    facets: doc.meta.facets.clone(),
-                    read_when: doc.meta.read_when.clone(),
-                });
-            }
+
+    // Tier 3 & 4: global evergreen taste / capability / craft (matched first, then ALL remaining discoverable).
+    let mut global_matched: Vec<usize> = Vec::new();
+    let mut global_discoverable: Vec<usize> = Vec::new();
+    for (idx, doc) in vault.docs.iter().enumerate() {
+        if loaded_doc_indices.contains(&idx)
+            || omitted_doc_indices.contains(&idx)
+            || previewed_indices.contains(&idx)
+            || !doc_is_active(doc, &vault)
+            || !is_global_evergreen(doc)
+        {
+            continue;
         }
+        if !matches!(
+            doc.meta.kind.as_deref(),
+            Some("taste" | "capability" | "craft")
+        ) {
+            continue;
+        }
+        if facets_overlap(&doc.meta.facets, &active_facets) {
+            global_matched.push(idx);
+        } else {
+            global_discoverable.push(idx);
+        }
+    }
+    for idx in global_matched {
+        push_preview(idx, "matched", &mut previews, &mut previewed_indices);
+    }
+    for idx in global_discoverable {
+        push_preview(idx, "discoverable", &mut previews, &mut previewed_indices);
+    }
+
+    // Tier 5: bounded-out pending in-scope atoms.
+    let atom_overflow_count = atom_overflow_indices.len();
+    for idx in atom_overflow_indices {
+        push_preview(idx, "atom-overflow", &mut previews, &mut previewed_indices);
     }
 
     // Verify --require IDs (duplicate IDs NEVER satisfy --require).
@@ -913,6 +972,9 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         missing_required,
         warnings,
         inbox_pending,
+        atom_overflow_count,
+        populated_indexes,
+        available_facets,
     };
 
     let output = ContextOutput {
@@ -991,13 +1053,27 @@ fn format_markdown(out: &ContextOutput) -> String {
     }
     s.push_str("- authority_order: user-confirmed > agent-inferred (adjudicate conflicts and recency directly from loaded evidence)\n");
     s.push_str(&format!(
-        "- diagnostics: conflicts={}, omitted_by_budget={}, missing_required={}, warnings={}, inbox_pending={}\n",
+        "- diagnostics: conflicts={}, omitted_by_budget={}, missing_required={}, warnings={}, inbox_pending={}, atom_overflow={}\n",
         r.conflicts.len(),
         r.omitted_by_budget.len(),
         r.missing_required.len(),
         r.warnings.len(),
-        r.inbox_pending
+        r.inbox_pending,
+        r.atom_overflow_count
     ));
+    if !r.populated_indexes.is_empty() {
+        s.push_str(&format!(
+            "- populated_indexes: {}\n",
+            r.populated_indexes.join(", ")
+        ));
+    }
+    if !r.available_facets.is_empty() {
+        s.push_str(&format!(
+            "- available_facets: {}\n",
+            r.available_facets.join(", ")
+        ));
+    }
+    s.push_str("- loading_policy: Sections below are ALREADY LOADED in full (do not re-read unless editing). Before planning or implementing, scan Available to Read and open ONLY files whose read_when matches this task.\n");
 
     if !r.capabilities.is_empty() {
         s.push_str("- capabilities:\n");
@@ -1120,20 +1196,26 @@ fn format_markdown(out: &ContextOutput) -> String {
     }
 
     if !out.previews.is_empty() {
-        s.push_str("\n## Candidate Previews (Not Loaded)\n\n");
+        s.push_str("\n## Available to Read (Not Loaded)\n\n");
         for p in &out.previews {
             let id = p.id.as_deref().unwrap_or("-");
             let kind = p.kind.as_deref().unwrap_or("doc");
-            if p.facets.is_empty() {
-                s.push_str(&format!("- `{id}` (`{kind}`): {} — `{}`\n", p.summary, p.path));
-            } else {
-                s.push_str(&format!(
-                    "- `{id}` (`{kind}`, facets={}): {} — `{}`\n",
-                    p.facets.join(","),
-                    p.summary,
-                    p.path
-                ));
+            let mut tags = vec![format!("`{id}`"), format!("`{kind}`"), p.tier.clone()];
+            if !p.facets.is_empty() {
+                tags.push(format!("facets={}", p.facets.join(",")));
             }
+            let mut line = format!("- `{}` ({}) — {}", p.path, tags.join(", "), p.summary);
+            let triggers: Vec<&str> = p
+                .read_when
+                .iter()
+                .map(|t| t.trim())
+                .filter(|t| !t.is_empty())
+                .collect();
+            if !triggers.is_empty() {
+                line.push_str(&format!(" | read_when: {}", triggers.join("; ")));
+            }
+            s.push_str(&line);
+            s.push('\n');
         }
     }
 

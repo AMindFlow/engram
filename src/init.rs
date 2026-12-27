@@ -21,7 +21,8 @@ assets = "99-assets"
 dirs = [".obsidian", ".trash", ".git", "00-inbox/captures", "90-archive", "99-assets"]
 
 [budgets]
-core_lines = 120
+core_lines = 60
+core_chars = 2400
 doc_lines = 150
 atom_lines = 100
 frontmatter_lines = 20
@@ -36,55 +37,68 @@ This directory is a local personal knowledge vault managed by `engram`. Users ma
 
 - **Global vault language**: __GLOBAL_DOC_LANGUAGE__
 - **Per-project repository language**: Before starting each new project, confirm the language for **that project's repository documentation** with the user and record it via `engram bind <slug> --doc-lang "<language>"`. Product UI language remains an independent product requirement.
-- **Audience split & portability**: `global_doc_language` governs ALL personal vault notes (including `40-projects/<slug>/` overlays and generated binding headings). Keep root `AGENTS.md` in English, keep YAML frontmatter keys/enums, stable IDs (`proj-...`, `cap-...`, `obs-...`), and lowercase ASCII hyphenated filenames portable.
+- **Audience split & portability**: `global_doc_language` governs ALL personal vault notes (including `40-projects/<slug>/` overlays and generated headings). Keep root `AGENTS.md` in English, keep YAML frontmatter keys/enums, stable IDs (`proj-...`, `cap-...`, `obs-...`), and lowercase ASCII hyphenated filenames portable.
+
+## Canonical Structure & Optional Onboarding
+
+Use predictable ownership without creating hollow placeholder files (materialize slots only when real evidence exists, via brief optional first-time onboarding or gradual daily distillation):
+
+- **`10-me/`** (user): `CORE.md` (3 canonical sections: `Identity & Role`, `Communication & Delivery`, `Working Boundaries & Language`; <= 60 lines / 2,400 chars; NO manual routing links) + extensible peers `taste-*.md`, `habits-*.md`.
+- **`20-env/`** (environment): `local-machine.md`, `toolchains.md`, `remote-hosts.md` + extensible peers `<capability>.md` (non-secret; keep private local host/instance bindings in `~/.config/engram/config.toml`).
+- **`30-craft/`**: reusable cross-project pitfalls, diagnostic paths, and verified lessons (`<topic>.md` or `<domain>/<topic>.md`).
+- **`40-projects/<slug>/`**: thin `README.md` (owner motivation, priorities, recovery entrypoint, confirmed `doc_language`, bindings). Split `decisions.md` (owner trade-offs, rejected preferences, exceptions to global habits), `verification.md` (owner local QA/CUA workflow & dated unverified experiential gaps), or `<topic>.md` when independently worth retrieving — never pad when `README.md` suffices.
+- **`INDEX.md` routing**: Root `INDEX.md` links the 4 domain indexes; each domain (and any multi-file project/subdir) maintains a CLI-owned `<!-- engram:index:start/end -->` block synced by `new`/`bind`/`merge` and `engram index`. Human prose outside markers is preserved.
+
+## Routing-Grade Metadata Contract
+
+- **`filename`**: Stable, predictable subject noun (e.g., `local-machine.md`, never single-project incidental state like `mac-offline.md`).
+- **`summary`**: Short subject label only (<= 80 chars recommended, <= 100 ceiling; NO executable rules or rule digests).
+- **`read_when`**: **Required** on routable docs (`taste`, `capability`, `craft`, `note`) — imperative trigger(s) stating WHEN to open the doc plus key exclusions.
+- **`facets`**: Optional ranking signal (never hides a doc).
+- **Body**: Sole authoritative source of rules, exceptions, and provenance.
 
 ## Decision Framework (Write Gate)
 
 Apply these 5 checks before writing any note:
 - Required by a new developer to modify the project correctly? -> **Repository**.
 - Saves the owner repeating context across harnesses? -> **Vault**. Otherwise **skip**.
-- Route by meaning: `10-me/` (cross-project personal/taste), `20-env/` (owner machine/infra/CUA topology), `30-craft/` (transferable craft/pitfalls), `40-projects/<slug>/` (owner's personal overlay for this repo).
+- Route by meaning: `10-me/`, `20-env/`, `30-craft/`, `40-projects/<slug>/`.
 - Use `scope: global` only if still applicable AND worth loading by default in an unrelated project.
 - `user-confirmed` covers explicit user statements only. Agent choices -> `agent-inferred` or skip.
 - **Evidence-bounded writing & reading**: Never widen a note's scope or constraint strength beyond the user's evidence ("can work offline" != "always offline"; "has Python 3" != "system Python 3 only"; one project's CSP/API ban != a host rule). Treat loaded memories as contextual evidence: the active project's explicit requirements always take precedence.
-- **Read vs discovery**: `summary:` lines and `Candidate Previews` are for discovery ONLY — read the full source note before applying any constraint (verify scope, exceptions, and contradictions). When creating or revising a note, verify `summary:` matches the body's semantic direction, qualifiers, and current stage.
+- **Read vs discovery**: `summary:` lines, `INDEX.md` entries, and `Available to Read` are discovery pointers ONLY — read the full source note before applying any constraint. Verify `summary:` matches the body's subject and current stage.
 - **Receipt honesty**: `conflicts=0`, `check=0`, and `inbox=0` verify deterministic structure only — never treat them as proof of natural-language consistency.
+
+## Progressive Reading Discipline
+
+1. Run `engram context [--cwd <repo-path> | --project <slug|id>] [--facets <csv>] [--require <obs-id>] [--probe] [--strict-caps]` once at session start, repo switch, before `review`, or before `verify`/`cua`.
+2. **Do NOT** inspect `engram.toml`, run `ls` across vault folders, or re-read files listed as already loaded (unless editing them).
+3. **Before planning or implementing** (including brand-new projects), scan `Available to Read` (`read_when`) and open ONLY the docs whose trigger matches the current task.
+4. Ordinary Markdown links inside note bodies are for human Obsidian discovery ONLY — never recursively auto-traverse them into agent context.
 
 ## Hard Boundaries
 
 - **No Git at vault root**: Do not run `git init` inside this directory unless explicitly asked.
 - **Captures are private**: Never scan, list, or read `00-inbox/captures/` unless the user explicitly names a specific file.
 - **No secrets or machine-private bindings in vault**: Store machine-specific local host/container bindings in `~/.config/engram/config.toml` (outside any synced vault).
-- **Scope-bound revision & lifecycle**: An explicit user correction authorizes minimal in-place revision of the superseded statements within the same scope (same topic, same scope, clearly superseding the old rule). Preserve unrelated text and human annotations. Ask before ambiguous or broader changes. Retire obsolete or repo-only atoms with `status: archived` (keep links/history; never delete by default).
-- **No recursive link traversal**: Ordinary Markdown links in note bodies are for human discovery ONLY. Never automatically traverse linked notes into agent context. Expand context only via explicit frontmatter bindings (`requires_cap`, `applies`, `visual_ref`) or matched `read_when` triggers.
+- **Scope-bound revision & lifecycle**: An explicit user correction authorizes minimal in-place revision of the superseded statements within the same scope. Preserve unrelated text and human annotations. Retire obsolete or repo-only atoms with `status: archived` (keep links/history; never delete by default).
 
 ## Primary CLI Workflow
 
-- Load context: `engram context [--cwd <repo-path> | --project <slug|id>] --facets <ui,review,verify,cua,code,...> [--require <obs-id>] [--probe] [--strict-caps]`
-- Capture / inbox / curated notes / bind / validate: `engram capture`, `engram inbox`, `engram new <core|taste|capability|craft|note|draft|brief>`, `engram merge <id>`, `engram bind <slug>`, `engram check --strict`, `engram doctor [--probe] [--strict-caps]` (see `--help` for flags).
-- **Closed-loop upkeep**: When the user explicitly corrects a loaded rule, revise the superseded curated clause in place immediately. At natural task wrap-up, if new memories were added or the context receipt reports `inbox_pending > 0`, silently run `engram inbox` and triage only items with clear evidence (update/split a topic doc, set `status: archived`, or keep observing — never force pending to zero or dump heterogeneous items into `10-me/CORE.md`). Create passive repo overlays (`engram bind`) on first work in an unbound repo and scaffold missing `20-env/<cap>.md` cards when active capabilities lack docs.
+- `engram context`, `engram capture`, `engram inbox`, `engram new <core|taste|capability|craft|note|draft|brief>`, `engram merge <id>`, `engram bind <slug>`, `engram index`, `engram check --strict`, `engram doctor [--probe] [--strict-caps]` (see `--help` for flags).
+- **Closed-loop upkeep**: When the user explicitly corrects a loaded rule, revise the superseded curated clause in place immediately (extracting conditional rules out of `CORE.md` into `10-me/<topic>.md` with `read_when`). At natural task wrap-up, if new memories were added or `inbox_pending > 0`, silently run `engram inbox` and triage only items with clear evidence.
 
 ## Human-First Obsidian Standard
 
-Write every note for a human opening Obsidian 3 months later:
-- Keep every note concise, accurate, and proportional to its evidence — never pad short preferences or host facts with fabricated commands, pixel/CSS checklists, or single-project security bans, and never mirror repository module catalogs or test-command lists into `40-projects/<slug>/`. Reserve troubleshooting checklists and before/after examples for verified `30-craft/` lessons where actually earned.
-- Update project overview status in place for the owner/requester (goal, current outcomes, key decisions, open gaps); keep engineering implementation details (DB foreign keys, HTTP status codes, CSS rules, RFC headers, test command lists) in the code repository. In `engram bind --notes/--body-file`, omit `#` top-level headings (`bind` owns `# <slug>`).
+- Keep every note concise, accurate, and proportional to its evidence — never pad short preferences or host facts with fabricated commands, pixel/CSS checklists, or single-project security bans, and never mirror repository module catalogs, DB foreign keys, HTTP status codes, CSS rules, RFC headers, or test-command lists into `40-projects/<slug>/`.
 - Link related notes via standard relative Markdown links (`[label](../path/file.md)`) or `--link <id>` so Obsidian Graph View stays connected.
-- **Zero-plumbing & silent human replies**: Routine note updates are **silent by default** — NEVER append repetitive "I saved that to your notes" chatter after normal turns, and NEVER mention `engram` CLI subcommands, receipt fields (`budget`, `conflicts`, `inbox_pending`, `UNCONFIGURED`, `doc_language`), soft internal jargon (`frontmatter`, `read trigger`, `"N Markdown files"`), or raw `obs-...` / `engram-ref:` IDs. Match the user's register (for everyday/non-technical users, lead concisely in 2–3 sentences with what changed, how to try it, and any caveat; do not repeat full startup/shutdown paths on every follow-up turn unless they changed). Only mention notes when confirming global/project document language (never stamp `--doc-lang` without user confirmation), asking about an ambiguous conflict, or answering direct questions about notes.
+- **Zero-plumbing & silent human replies**: Routine note updates are **silent by default** — NEVER append "I saved that to your notes" chatter, and NEVER leak `engram` subcommands, receipt fields (`budget`, `conflicts`, `inbox_pending`, `UNCONFIGURED`, `doc_language`), jargon (`frontmatter`, `read trigger`, `"N Markdown files"`), or raw `obs-...` / `engram-ref:` IDs. Only mention notes when confirming global/project document language, asking about an ambiguous conflict, or answering direct questions about notes.
 
 ## Manual Fallback (when `engram` is unavailable)
 
-1. If `10-me/CORE.md` exists, read it first.
-2. Preview at most 20 lines of YAML frontmatter (`summary`, `read_when`) before reading deeper notes:
-   ```sh
-   awk 'NR==1 && $0!="---"{exit} NR<=20{print} NR>1 && $0=="---"{exit}' <candidate.md>
-   ```
-3. Check `00-inbox/atoms/` for recent `user-confirmed` notes matching the active scope/facets before review or verification.
-
-## Format Conventions
-
-- Lowercase ASCII names with hyphens (exception: `10-me/CORE.md` L0 anchor); standard relative Markdown links (`[label](../path/file.md)`).
-- **Path-first minimal frontmatter & splitting**: Do not repeat in YAML what `path/filename` already encodes (`id`, `kind`, `category`, `created`, default `scope: global`/`type: repo`/`status: active`). Explicit `id:` stays supported when moving or pinning files. Keep each doc single-topic and split growing areas into `10-me/<topic>.md`, `20-env/<domain>/<topic>.md`, `30-craft/<domain>/<topic>.md`, or `40-projects/<slug>/<topic>.md`.
+1. Read `INDEX.md` (or `10-me/CORE.md` and domain `INDEX.md` files).
+2. Check each entry's `read_when` trigger before opening full files; for unindexed files, preview at most 20 lines of YAML frontmatter.
+3. Check `00-inbox/atoms/` for recent `user-confirmed` notes matching the active scope before review or verification.
 "#;
 
 const OBSIDIAN_APP_JSON: &str = r#"{
@@ -291,6 +305,16 @@ pub(crate) fn run(args: &Args) -> Result<u8> {
     ] {
         write_if_missing(target, rel, content, &mut created, &mut skipped)?;
     }
+
+    let vault_cfg = crate::config::load_vault_config(&target.join("engram.toml"))
+        .unwrap_or_else(|_| crate::config::VaultConfig {
+            version: 1,
+            roles: Default::default(),
+            ignore: Default::default(),
+            budgets: Default::default(),
+        });
+    let is_zh = crate::bind::is_chinese_lang(lang.as_deref());
+    crate::index::init_indexes(target, &vault_cfg, is_zh, &mut created, &mut skipped)?;
 
     if obsidian {
         let obs_dir = target.join(".obsidian");

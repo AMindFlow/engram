@@ -309,8 +309,8 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
 
     if let Some(s) = args.get("--summary") {
         validate_text_field("--summary", s)?;
-        if s.contains(['\n', '\r']) || s.chars().count() > 160 {
-            return Err("--summary must be a single line of 1 to 160 characters".into());
+        if s.contains(['\n', '\r']) || s.chars().count() > 100 {
+            return Err("--summary must be a single-line subject label of 1 to 100 characters".into());
         }
     }
 
@@ -422,6 +422,11 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         return Err("merged frontmatter round-trip failed".into());
     }
     write_doc(&cfg.vault_root, rel_path, target_id, &content, true, None)?;
+    if let Err(e) = crate::index::sync_vault_indexes(cfg) {
+        eprintln!(
+            "engram: warning: document updated, but index sync failed ({e}); run 'engram index' after fixing markers"
+        );
+    }
     println!("engram-ref: {target_id}\npath: {}", doc.rel_path);
     Ok(0)
 }

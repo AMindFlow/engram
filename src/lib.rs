@@ -10,6 +10,7 @@ pub mod init;
 pub mod bind;
 pub mod doctor;
 pub mod inbox;
+pub mod index;
 pub mod merge;
 pub mod new;
 

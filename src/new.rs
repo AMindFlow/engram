@@ -25,7 +25,7 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
         .map(str::to_string)
         .unwrap_or_else(|| format!("Concise {kind} note for {slug}."));
     let facets = args.csv("--facets");
-    let mut read_when = args.csv("--read-when");
+    let read_when = args.csv("--read-when");
     let incorporates = args.csv("--incorporates");
     let supersedes = args.csv("--supersedes");
     let explicit_links = args.csv("--link");
@@ -41,8 +41,19 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
     };
 
     validate_text(&summary).map_err(|e| format!("--summary: {e}"))?;
-    if summary.contains(['\n', '\r']) || summary.chars().count() > 160 {
-        return Err("--summary must be a single line of 1 to 160 characters".into());
+    if summary.contains(['\n', '\r']) || summary.chars().count() > 100 {
+        return Err("--summary must be a single-line subject label of 1 to 100 characters (put rules in body and triggers in --read-when)".into());
+    }
+    if matches!(kind, "taste" | "capability" | "craft" | "note") {
+        if read_when.is_empty() || read_when.iter().all(|s| s.trim().is_empty()) {
+            return Err(format!(
+                "new {kind} requires --read-when <trigger> (specify when to open this note and key exclusions)"
+            ));
+        }
+        let leaf = slug.rsplit('/').next().unwrap_or(slug);
+        if leaf.eq_ignore_ascii_case("INDEX") {
+            return Err("note/topic name cannot be 'INDEX' (reserved for directory index routing)".into());
+        }
     }
     for item in facets.iter().chain(&read_when) {
         validate_text(item).map_err(|e| format!("metadata: {e}"))?;
@@ -92,16 +103,13 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
             (
                 "core".to_string(),
                 Path::new(&norm_rel(&roles.me)).join("CORE.md"),
-                "# Core Profile & Collaboration Contract\n\n## Communication Contract\n<!-- Preferred tone, output density, decision checkpoints -->\n\n## Workflow Rhythm\n<!-- Fast-path vs rigorous gates -->\n\n## Red Lines\n<!-- Non-negotiable privacy, sync, and safety boundaries -->\n".to_string(),
+                "# Core Profile & Collaboration Contract\n\n## Identity & Role\n<!-- Who you are working with and enduring context -->\n\n## Communication & Delivery\n<!-- Preferred tone, output density, decision checkpoints -->\n\n## Working Boundaries & Language\n<!-- Non-negotiable boundaries and document language split -->\n".to_string(),
             )
         }
         "taste" => {
             if let Some((domain, topic)) = slug.split_once('/') {
                 let id = format!("taste-{domain}-{topic}");
                 let rel = Path::new(&norm_rel(&roles.me)).join(domain).join(format!("{topic}.md"));
-                if read_when.is_empty() && facets.is_empty() {
-                    read_when.push(format!("When working on {domain}/{topic} design or review"));
-                }
                 (
                     id,
                     rel,
@@ -112,9 +120,6 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
                 validate_slug(bare).map_err(|_| "slug is empty or invalid after stripping 'taste-'".to_string())?;
                 let id = format!("taste-{bare}");
                 let file = format!("taste-{bare}.md");
-                if read_when.is_empty() && facets.is_empty() {
-                    read_when.push(format!("When working on {bare} design or review"));
-                }
                 (
                     id,
                     Path::new(&norm_rel(&roles.me)).join(file),
@@ -138,9 +143,6 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
                     bare.to_string(),
                 )
             };
-            if read_when.is_empty() && facets.is_empty() {
-                read_when.push(format!("When using or verifying capability {display_name}"));
-            }
             let local_section = if requires_local {
                 "\n## Local Binding Contract\n<!-- Keep host-specific instances, paths, and probes in your local engram config (default `~/.config/engram/config.toml`). -->\n"
             } else {
@@ -168,9 +170,6 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
                     bare.to_string(),
                 )
             };
-            if read_when.is_empty() && facets.is_empty() {
-                read_when.push(format!("When debugging or implementing {display_name}"));
-            }
             (
                 id,
                 rel,
@@ -226,10 +225,15 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
     } else {
         body
     };
-    if kind == "note" && facets.is_empty() {
-        return Err("new note requires --facets <csv> so context loads it selectively".into());
-    }
     let rel_str = rel_path.to_string_lossy().replace('\\', "/");
+    if matches!(kind, "taste" | "capability" | "craft" | "note")
+        && rel_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.eq_ignore_ascii_case("INDEX.md"))
+    {
+        return Err("resolved filename cannot be 'INDEX.md' (reserved for directory index routing)".into());
+    }
     let vault = Vault::load(&cfg.vault_root, &cfg.vault_config)?;
     if let Some(idxs) = vault.id_index.get(&id) {
         if let Some(conflict) = idxs
@@ -293,6 +297,11 @@ pub(crate) fn run(args: &Args, cfg: &ResolvedConfig) -> Result<u8> {
     }
 
     write_doc(&cfg.vault_root, &rel_path, &id, &content, force, None)?;
+    if let Err(e) = crate::index::sync_vault_indexes(cfg) {
+        eprintln!(
+            "engram: warning: document written, but index sync failed ({e}); run 'engram index' after fixing markers"
+        );
+    }
     println!("engram-ref: {id}\npath: {}", rel_path.display());
     Ok(0)
 }

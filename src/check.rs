@@ -186,6 +186,60 @@ pub fn check_vault(cfg: &ResolvedConfig) -> Result<CheckReport> {
         );
     }
 
+    // 3b. Validate managed INDEX.md files (no YAML required; exempt from doc_lines budget) and drift.
+    let expected_indexes = crate::index::expected_indexes(&vault, &cfg.vault_config);
+    let present_indexes: BTreeSet<&str> = vault
+        .index_files
+        .iter()
+        .map(|f| f.rel_path.as_str())
+        .collect();
+    if !present_indexes.contains("INDEX.md") {
+        report.warnings.push(
+            "missing root 'INDEX.md' (run 'engram index' to create Obsidian landing page)"
+                .to_string(),
+        );
+    }
+    for idx_doc in &vault.index_files {
+        report.checked_files += 1;
+        validate_body(
+            &cfg.vault_root,
+            &idx_doc.abs_path,
+            &idx_doc.rel_path,
+            &idx_doc.lines,
+            0,
+            &cfg.vault_config.roles.captures,
+            &by_rel_stem,
+            &by_basename,
+            &mut report,
+        );
+        if idx_doc.rel_path != "INDEX.md" {
+            match crate::index::extract_index_block(&idx_doc.lines) {
+                Err(e) => report.errors.push(format!("{}: {e}", idx_doc.rel_path)),
+                Ok(None) => report.warnings.push(format!(
+                    "{}: missing engram index markers (run 'engram index')",
+                    idx_doc.rel_path
+                )),
+                Ok(Some(actual)) => {
+                    if let Some(exp) = expected_indexes.get(&idx_doc.rel_path) {
+                        if actual.trim_matches('\n') != exp.trim_matches('\n') {
+                            report.warnings.push(format!(
+                                "{}: INDEX.md is out of sync (run 'engram index')",
+                                idx_doc.rel_path
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for exp_rel in expected_indexes.keys() {
+        if !present_indexes.contains(exp_rel.as_str()) {
+            report.warnings.push(format!(
+                "missing INDEX.md at '{exp_rel}' (run 'engram index')"
+            ));
+        }
+    }
+
     // 4. Duplicate IDs.
     for (id, idxs) in &vault.id_index {
         if idxs.len() > 1 {
@@ -225,7 +279,10 @@ pub fn check_vault(cfg: &ResolvedConfig) -> Result<CheckReport> {
             };
             if budget > 0 && doc.lines.len() > budget {
                 let split_hint = match doc.meta.kind.as_deref() {
-                    Some("core" | "taste" | "capability" | "craft" | "project" | "note") => {
+                    Some("core") => {
+                        "; move conditional rules to 10-me/<topic>.md with read_when"
+                    }
+                    Some("taste" | "capability" | "craft" | "project" | "note") => {
                         "; consider splitting into focused single-topic notes by facet (10-me/<topic>.md, 30-craft/<domain>/<topic>.md, or 40-projects/<slug>/<topic>.md)"
                     }
                     _ => "",
@@ -235,6 +292,17 @@ pub fn check_vault(cfg: &ResolvedConfig) -> Result<CheckReport> {
                     doc.rel_path,
                     doc.lines.len()
                 ));
+            }
+            if doc.meta.kind.as_deref() == Some("core") {
+                let char_count: usize = doc.lines.iter().map(|l| l.chars().count()).sum::<usize>()
+                    + doc.lines.len().saturating_sub(1);
+                let char_budget = cfg.vault_config.budgets.core_chars;
+                if char_budget > 0 && char_count > char_budget {
+                    report.warnings.push(format!(
+                        "{}: {char_count} chars exceeds core soft budget ({char_budget}); move conditional rules to 10-me/<topic>.md with read_when",
+                        doc.rel_path
+                    ));
+                }
             }
             if !doc.meta.is_inactive() {
                 let kind = doc.meta.kind.as_deref().unwrap_or("");
@@ -333,15 +401,9 @@ fn validate_meta(
         }
         "note" => {
             require(m.summary.is_some(), "summary", report);
-            require(!m.facets.is_empty(), "facets", report);
         }
         "taste" | "craft" | "capability" => {
             require(m.summary.is_some(), "summary", report);
-            require(
-                !m.facets.is_empty() || !m.read_when.is_empty(),
-                "facets or read_when",
-                report,
-            );
         }
         "project" => {
             require(m.id.is_some(), "id", report);
@@ -388,11 +450,24 @@ fn validate_meta(
         _ => {}
     }
 
+    if matches!(kind.as_str(), "taste" | "craft" | "capability" | "note")
+        && !m.is_inactive()
+        && (m.read_when.is_empty() || m.read_when.iter().all(|s| s.trim().is_empty()))
+    {
+        report.warnings.push(format!(
+            "{rel}: missing 'read_when' trigger for routable {kind} doc (add imperative trigger and exclusions)"
+        ));
+    }
+
     if let Some(ref sum) = m.summary {
-        if sum.chars().count() > 160 {
+        let sum_len = sum.chars().count();
+        if sum_len > 160 {
             report.errors.push(format!(
-                "{rel}: 'summary' length {} exceeds 160 chars",
-                sum.chars().count()
+                "{rel}: 'summary' length {sum_len} exceeds 160 chars"
+            ));
+        } else if kind != "atom" && sum_len > 100 {
+            report.warnings.push(format!(
+                "{rel}: 'summary' length {sum_len} exceeds 100 chars (keep summary as a short subject label <=80 chars; put rules in body and triggers in read_when)"
             ));
         }
         if find_secret(sum) {

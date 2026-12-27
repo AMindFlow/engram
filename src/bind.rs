@@ -450,6 +450,11 @@ pub(crate) fn run(args: &Args, config: &ResolvedConfig) -> Result<u8> {
         .get("--summary")
         .or_else(|| existing.as_ref().and_then(|(m, _)| m.summary.as_deref()))
         .unwrap_or(&default_summary);
+    if args.get("--summary").is_some()
+        && (summary.contains(['\n', '\r']) || summary.chars().count() > 100)
+    {
+        return Err("--summary must be a single-line subject label of 1 to 100 characters".into());
+    }
     if summary.contains(['\n', '\r']) || summary.chars().count() > 160 {
         return Err("--summary must be a single line of 1 to 160 characters".into());
     }
@@ -600,6 +605,11 @@ pub(crate) fn run(args: &Args, config: &ResolvedConfig) -> Result<u8> {
         force || update,
         Some(&checkout.root),
     )?;
+    if let Err(e) = crate::index::sync_vault_indexes_with_protected(config, Some(&checkout.root)) {
+        eprintln!(
+            "engram: warning: project overlay written, but index sync failed ({e}); run 'engram index' after fixing markers"
+        );
+    }
     println!("engram-ref: {id}\npath: {}", rel.display());
     Ok(0)
 }

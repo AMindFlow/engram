@@ -1,4 +1,4 @@
-use crate::{bind, capture, check, config, context, doctor, inbox, init, merge, new, Result};
+use crate::{bind, capture, check, config, context, doctor, inbox, index, init, merge, new, Result};
 use std::{collections::BTreeMap, ffi::OsString};
 
 const COMMANDS: &[(&str, &str)] = &[
@@ -11,6 +11,7 @@ const COMMANDS: &[(&str, &str)] = &[
     ("merge", "--summary --facets --read-when* --incorporates* --supersedes* --link* --append --append-file"),
     ("doctor", "--probe! --strict-caps! --format"),
     ("inbox", "--format"),
+    ("index", ""),
 ];
 
 #[derive(Default)]
@@ -34,7 +35,7 @@ impl Args {
     }
     fn help(&self, options: &str) {
         if self.command.is_empty() {
-            println!("Usage: engram [--vault PATH_OR_NAME] [--config PATH] <command> [options]\nCommands: context, capture, check, init (--target), bind, new, merge, doctor, inbox");
+            println!("Usage: engram [--vault PATH_OR_NAME] [--config PATH] <command> [options]\nCommands: context, capture, check, init (--target), bind, new, merge, doctor, inbox, index");
         } else {
             let positional = match self.command.as_str() {
                 "bind" => " <slug>",
@@ -70,8 +71,11 @@ impl Args {
             }
             if self.command == "new" {
                 println!("Paths: core -> 10-me/CORE.md | taste <slug|domain/slug> -> 10-me/... | capability <slug|domain/slug> -> 20-env/... | craft <slug|domain/slug> -> 30-craft/... | note <proj/topic> -> 40-projects/<proj>/<topic>.md");
+                println!("Note: taste, capability, craft, and note require --read-when <trigger> and --summary <= 100 chars.");
             } else if self.command == "bind" {
                 println!("Note: --update --summary refreshes frontmatter summary (and updates the matching default summary line right below # <slug>; custom prose is preserved).");
+            } else if self.command == "index" {
+                println!("Note: Rebuilds CLI-managed <!-- engram:index:start/end --> blocks across root, domain, and populated project/subdir INDEX.md files.");
             } else if self.command == "doctor" {
                 println!("Note: PROBE_OK reflects only the exit code of the configured probe command.");
             }
@@ -220,8 +224,15 @@ impl Args {
                 crate::init::validate_doc_language("--doc-lang", lang)?;
             }
             if let Some(summary) = args.get("--summary") {
-                if summary.contains(['\n', '\r']) || summary.chars().count() > 160 {
-                    return Err("--summary must be a single line of 1 to 160 characters".into());
+                if summary.contains(['\n', '\r']) || summary.chars().count() > 100 {
+                    return Err("--summary must be a single-line subject label of 1 to 100 characters".into());
+                }
+            }
+        }
+        if args.command == "merge" {
+            if let Some(summary) = args.get("--summary") {
+                if summary.contains(['\n', '\r']) || summary.chars().count() > 100 {
+                    return Err("--summary must be a single-line subject label of 1 to 100 characters".into());
                 }
             }
         }
@@ -233,6 +244,12 @@ impl Args {
                 crate::capture::validate_nested_slug(&args.slug)?;
                 if args.new_kind == "note" && !args.slug.contains('/') {
                     return Err("new note requires <project-slug>/<topic>".into());
+                }
+                if args.csv("--read-when").is_empty() {
+                    return Err(format!(
+                        "new {} requires --read-when <trigger> (specify when to load this note and any exclusions)",
+                        args.new_kind
+                    ));
                 }
             } else {
                 crate::capture::validate_slug(&args.slug)?;
@@ -252,8 +269,8 @@ impl Args {
                 }
             }
             if let Some(summary) = args.get("--summary") {
-                if summary.contains(['\n', '\r']) || summary.chars().count() > 160 {
-                    return Err("--summary must be a single line of 1 to 160 characters".into());
+                if summary.contains(['\n', '\r']) || summary.chars().count() > 100 {
+                    return Err("--summary must be a single-line subject label of 1 to 100 characters (put rules in body and triggers in --read-when)".into());
                 }
             }
         }
@@ -290,6 +307,7 @@ pub fn run(input: impl Iterator<Item=OsString>) -> u8 {
         "merge" => merge::run(&args, &config),
         "doctor" => doctor::run(&args, &config),
         "inbox" => inbox::run(&args, &config),
+        "index" => index::run(&args, &config),
         _ => unreachable!(),
     };
     result.unwrap_or_else(|error| fail(1,error))

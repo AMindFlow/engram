@@ -488,6 +488,7 @@ fn project_fixture() -> Fixture {
         &CRAFT.replace("craft-rust", "craft-other"),
     );
     f.write("00-inbox/atoms/first.md", ATOM);
+    f.run(&["index"], 0);
     f
 }
 
@@ -628,11 +629,10 @@ fn context_loads_explicit_dependencies_and_prioritizes_applicable_atoms() {
     for id in [
         "core",
         "proj-sample",
-        "sibling",
         "cap-rust",
         "craft-rust",
-        "obs-20240101-bbbbbb",
         "obs-20240101-aaaaaa",
+        "obs-20240101-bbbbbb",
         "obs-20240101-cccccc",
     ] {
         let index = loaded[cursor..]
@@ -641,9 +641,17 @@ fn context_loads_explicit_dependencies_and_prioritizes_applicable_atoms() {
             .unwrap_or_else(|| panic!("{id} missing or out of order: {loaded:?}"));
         cursor += index + 1;
     }
-    for id in ["craft-other", "obs-20240101-dddddd"] {
+    for id in ["sibling", "craft-other", "obs-20240101-dddddd"] {
         assert!(!loaded.iter().any(|value| value == id), "{loaded:?}");
     }
+    assert!(
+        receipt["previews"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["id"] == "sibling" && p["tier"] == "project"),
+        "sibling should route in L1 project tier: {receipt}"
+    );
     assert!(
         receipt["conflicts"].as_array().unwrap().is_empty(),
         "pseudo-semantic conflict heuristic should be removed: {receipt}"
@@ -663,8 +671,8 @@ fn context_loads_explicit_dependencies_and_prioritizes_applicable_atoms() {
     for content in [
         "Core instructions",
         "Project body",
-        "Sibling body",
-        "Use clear names",
+        "Available to Read (Not Loaded)",
+        "read_when: rust",
         "Draft instructions",
     ] {
         assert!(md.contains(content), "{md}");

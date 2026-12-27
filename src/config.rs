@@ -240,6 +240,8 @@ fn default_ignore_dirs() -> Vec<String> {
 pub struct Budgets {
     #[serde(default = "default_core_lines")]
     pub core_lines: usize,
+    #[serde(default = "default_core_chars")]
+    pub core_chars: usize,
     #[serde(default = "default_doc_lines")]
     pub doc_lines: usize,
     #[serde(default = "default_atom_lines")]
@@ -254,6 +256,7 @@ impl Default for Budgets {
     fn default() -> Self {
         Self {
             core_lines: default_core_lines(),
+            core_chars: default_core_chars(),
             doc_lines: default_doc_lines(),
             atom_lines: default_atom_lines(),
             frontmatter_lines: default_frontmatter_lines(),
@@ -262,7 +265,8 @@ impl Default for Budgets {
     }
 }
 
-fn default_core_lines() -> usize { 120 }
+fn default_core_lines() -> usize { 60 }
+fn default_core_chars() -> usize { 2400 }
 fn default_doc_lines() -> usize { 150 }
 fn default_atom_lines() -> usize { 100 }
 fn default_frontmatter_lines() -> usize { 20 }

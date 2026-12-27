@@ -241,6 +241,7 @@ pub fn inspect_visual_asset(abs_path: &Path) -> VisualAssetInfo {
 pub struct Vault {
     pub root: PathBuf,
     pub root_files: Vec<RootDoc>,
+    pub index_files: Vec<RootDoc>,
     pub docs: Vec<VaultDoc>,
     pub all_md_rel_paths: Vec<String>,
     pub id_index: BTreeMap<String, Vec<usize>>,
@@ -251,6 +252,7 @@ pub struct Vault {
 impl Vault {
     pub fn load(root: &Path, cfg: &VaultConfig) -> Result<Self> {
         let mut root_files = Vec::new();
+        let mut index_files = Vec::new();
         let mut docs = Vec::new();
         let mut all_md_rel_paths = Vec::new();
         let ignore_set = build_ignore_set(cfg);
@@ -263,11 +265,13 @@ impl Vault {
             &ignore_set,
             &captures_norm,
             &mut root_files,
+            &mut index_files,
             &mut docs,
             &mut all_md_rel_paths,
         )?;
 
         root_files.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
+        index_files.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
         docs.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
         all_md_rel_paths.sort();
 
@@ -300,6 +304,7 @@ impl Vault {
         Ok(Self {
             root: root.to_path_buf(),
             root_files,
+            index_files,
             docs,
             all_md_rel_paths,
             id_index,
@@ -616,6 +621,25 @@ pub(crate) fn detect_role(rel: &str, cfg: &VaultConfig) -> Option<String> {
     None
 }
 
+pub(crate) fn is_managed_index_rel(rel: &str, cfg: &VaultConfig) -> bool {
+    let rel_norm = norm_rel(rel);
+    if rel_norm == "INDEX.md" {
+        return true;
+    }
+    let is_index_name = rel_norm.ends_with("/INDEX.md");
+    if !is_index_name {
+        return false;
+    }
+    [
+        &cfg.roles.me,
+        &cfg.roles.env,
+        &cfg.roles.craft,
+        &cfg.roles.projects,
+    ]
+    .iter()
+    .any(|role_dir| is_under(&rel_norm, &norm_rel(role_dir)))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn walk_dir(
     root: &Path,
@@ -624,6 +648,7 @@ fn walk_dir(
     ignore_set: &BTreeSet<String>,
     captures_norm: &str,
     root_files: &mut Vec<RootDoc>,
+    index_files: &mut Vec<RootDoc>,
     docs: &mut Vec<VaultDoc>,
     all_md_rel_paths: &mut Vec<String>,
 ) -> Result<()> {
@@ -666,6 +691,7 @@ fn walk_dir(
                 ignore_set,
                 captures_norm,
                 root_files,
+                index_files,
                 docs,
                 all_md_rel_paths,
             )?;
@@ -686,6 +712,14 @@ fn walk_dir(
                 .collect();
             if matches!(rel.as_str(), "AGENTS.md" | "CLAUDE.md" | "GEMINI.md") {
                 root_files.push(RootDoc {
+                    rel_path: rel,
+                    abs_path: path,
+                    lines,
+                });
+                continue;
+            }
+            if is_managed_index_rel(&rel, cfg) {
+                index_files.push(RootDoc {
                     rel_path: rel,
                     abs_path: path,
                     lines,
