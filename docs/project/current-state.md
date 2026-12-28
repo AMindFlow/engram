@@ -12,14 +12,14 @@ read_when:
 
 ## 基线状态
 
-- **当前阶段**：完成 `engram 0.0.18`（Series C 四轮实机路由与读取实验 `0.0.14`–`0.0.18` 及三路反事实回放全部通过；并已按评审意见完成 `0.1.0` 前低成本收口：同步 `vault-schema.md` / `cli-protocol.md` / `overview.md` 至 `0.0.18` 现行行为、在 `SKILL.md` 明确直写与 `capture` 分流口径、新增 [Obsidian 使用与配置建议](obsidian-setup.md)；`0.1.0` 仍待主理人人工验收签收后发布）。
-- **默认分支**：`main`（GitHub Flow；当前推进分支 `feat/engram-mvp`，远端 `AMindFlow/engram` 私有仓）。
+- **当前阶段**：正式发布 **`engram 0.1.0`**（完成 Series A/B/C 共 10 轮实机实验与三路反事实回放、补齐 GitHub Agent 自助安装文档 `README.md`/`LICENSE`/`CHANGELOG.md`/`install-guide.md`、同步官方规格与 ELI5 图解，并将在本机 Google Drive `hive` 知识库完成自举，开启 `0.1.x+` 自治观察期）。
+- **默认分支**：`main`（GitHub Flow，PR #1 合入 `main` 并打 `v0.1.0` tag 与 GitHub Release；远端 `AMindFlow/engram` 私有仓）。
 - **合并策略**：`pr-update-and-merge`（私有免费组织暂不支持 repository ruleset）。
 
 ## 阶段焦点
 
-- 保持 `0.0.18` 收官候选态，等待主理人人工验收并决定是否发布 `0.1.0`。
-- 验证入口：`cargo test --offline`（45/45 通过）、`cargo build --release --offline`、`managit check`（本仓库自检）、`engram check --strict`、`engram index` 与 `engram doctor --strict-caps`。
+- 保持 `0.1.0` 稳定自用 1–3 个月（笔记 > 40 篇），让真实使用摩擦驱动后续 `0.1.x+` 改进（参见 [项目路线图](roadmap.md)）。
+- 验证入口：`cargo test --offline`（45/45 通过）、`cargo build --release --offline`、`managit check`（本仓库自检）、`engram check --strict`、`engram index` 与 `engram doctor --probe --strict-caps`。
 
 ## 未决决策与已知风险
 
@@ -35,6 +35,6 @@ read_when:
 
 ## 下一步建议阅读
 
-- 长期架构地图：[项目概述](overview.md)
+- 上手与安装：[README](../../README.md)、[安装与多机配置指南](install-guide.md)、[Obsidian 使用与配置建议](obsidian-setup.md)
+- 长期架构地图：[项目概述](overview.md)、[项目路线图](roadmap.md)
 - 核心规格：[Vault Schema](../specs/official/vault-schema.md)、[CLI Protocol](../specs/official/cli-protocol.md)
-- Obsidian 配置建议：[Obsidian 使用与配置建议](obsidian-setup.md)

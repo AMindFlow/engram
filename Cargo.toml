@@ -1,8 +1,8 @@
 [package]
 name = "engram"
-version = "0.0.18"
+version = "0.1.0"
 edition = "2021"
-rust-version = "1.75"
+rust-version = "1.85"
 description = "Zero-runtime cross-harness personal memory CLI and agent skill over an Obsidian-compatible Markdown vault."
 repository = "https://github.com/AMindFlow/engram"
 license = "MIT"

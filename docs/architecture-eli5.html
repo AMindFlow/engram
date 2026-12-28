@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>engram 架构图解 — 为什么不止一个文件夹？（ELI5 · v0.0.18）</title>
+<title>engram 架构图解 — 为什么不止一个文件夹？（ELI5 · v0.1.0）</title>
 <style>
 :root{
   --paper:#F8F6F1; --card:#FFFFFF; --card2:#FCFBF8; --code:#F2EFE8;
@@ -282,7 +282,7 @@ footer{padding:48px 0 64px}
 
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="#hero"><span class="dot" aria-hidden="true">e</span>engram 架构图解 <small>v0.0.18</small></a>
+    <a class="brand" href="#hero"><span class="dot" aria-hidden="true">e</span>engram 架构图解 <small>v0.1.0</small></a>
     <nav aria-label="章节导航">
       <a href="#arch"><span>01</span>五层总览</a>
       <a href="#flows"><span>02</span>数据流演示</a>
@@ -300,7 +300,7 @@ footer{padding:48px 0 64px}
     <h1 id="h-hero"><span class="mono-word">engram</span> 架构图解 —<span class="q">为什么不止一个文件夹？</span></h1>
     <p class="tagline"><b>30 秒一句话：</b>你在 Codex、AGY、pi agent、dsh 之间来回切换时，<b>不用再一遍遍重复</b>你的审美偏好、踩过的坑和这台电脑的环境配置——说一次，记成一张卡；任何 AI 助手开工前都能按需拿到；本机没有的东西，它会<b>直接喊停，而不是瞎猜</b>。</p>
     <div class="meta-row">
-      <span class="tag t-ink">engram v0.0.18</span>
+      <span class="tag t-ink">engram v0.1.0</span>
       <span class="tag t-sage">纯 Markdown · 目录 INDEX 路由</span>
       <span class="tag t-indigo">混合 L0/L1 · 零运行时依赖</span>
       <span class="tag t-terra">Fail-Closed · 全局提升边界</span>
@@ -332,7 +332,7 @@ footer{padding:48px 0 64px}
         <span class="ico t-ink" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></svg></span>
         <span class="n">③ 执行</span>
         <h3>铁面图书管理员</h3>
-        <span class="real">engram 静态 Rust CLI v0.0.18</span>
+        <span class="real">engram 静态 Rust CLI v0.1.0</span>
         <p>只按规章办事：目录索引同步、<code>read_when</code> 路由、隐私门禁、按预算配 L0/L1、缺东西就喊停。</p>
       </li>
       <li>
@@ -406,11 +406,11 @@ footer{padding:48px 0 64px}
           <text x="310" y="197" font-size="12.5" fill="#52525B">照手册调用</text>
 
           <!-- ③ CLI -->
-          <g class="layer" data-layer="3" tabindex="0" role="button" aria-pressed="false" aria-controls="inspector" aria-label="第 3 层：铁面图书管理员，engram 静态 Rust CLI v0.0.18">
+          <g class="layer" data-layer="3" tabindex="0" role="button" aria-pressed="false" aria-controls="inspector" aria-label="第 3 层：铁面图书管理员，engram 静态 Rust CLI v0.1.0">
             <rect class="ring" x="15" y="205" width="570" height="104" rx="14"/>
             <rect class="shape" x="20" y="210" width="560" height="94" rx="11" fill="#18181B" stroke="#18181B"/>
             <text x="40" y="240" font-size="19" font-weight="800" fill="#FFFFFF">③ 铁面图书管理员</text>
-            <text x="40" y="264" font-size="14" fill="#D4D4D8"><tspan class="m">engram</tspan> · 静态 Rust CLI <tspan class="m">v0.0.18</tspan> · 约 1.5MB · 零运行时依赖</text>
+            <text x="40" y="264" font-size="14" fill="#D4D4D8"><tspan class="m">engram</tspan> · 静态 Rust CLI <tspan class="m">v0.1.0</tspan> · 约 1.5MB · 零运行时依赖</text>
             <text x="40" y="288" font-size="11.5" class="m" fill="#E4E4E7">init context capture inbox new merge bind index check doctor</text>
             <text x="560" y="240" font-size="13" font-weight="700" fill="#F4F4F5" text-anchor="end">管执行</text>
             <circle class="pin" cx="560" cy="282" r="5" fill="#FFFFFF"/>
@@ -600,7 +600,7 @@ footer{padding:48px 0 64px}
 <section id="rounds" aria-labelledby="h-rounds">
   <div class="wrap">
     <p class="eyebrow">04 · 从早期验证到 10 轮真实实验</p>
-    <h2 id="h-rounds">Series A/B 打地基 → Series C 四轮路由实测 → <span class="mono-word">v0.0.18</span> 收官</h2>
+    <h2 id="h-rounds">Series A/B 打地基 → Series C 四轮路由实测 → <span class="mono-word">v0.1.0</span> 正式发布</h2>
     <p class="lede">在 R4–R6（满分 30）和 Series A/B 六轮长程项目之后，<strong>Series C（v0.0.14 → v0.0.18）</strong>在同一份四项目书房上连续跑通 <strong>4 轮实机项目（含复古像素赛博风原生 macOS 聊天框 CRTChat）</strong>，并用<strong>无损对话轨迹遥测 + 三路反事实回放</strong>逐项验证“读得准、跳得对、不越权写全局”。</p>
 
     <div class="rounds">
@@ -658,10 +658,10 @@ footer{padding:48px 0 64px}
           <div class="score">53/53<small> 测试</small></div>
         </article>
         <article class="card rcard next">
-          <span class="rbadge t-ink">0.18</span>
-          <div><span class="rv">engram 0.0.18 · 签收候选版</span><h4>三路反事实回放 3/3 全通过，待签收 0.1.0</h4>
-            <div class="stats"><span class="good">全局提升边界</span><span class="good">内联能力限制</span><span>45/45 回归通过</span><span>0 外部耦合</span></div></div>
-          <div class="score" style="font-size:16px">→ 0.1.0</div>
+          <span class="rbadge t-ink">0.1.0</span>
+          <div><span class="rv">engram v0.1.0 · 正式发布</span><h4>三路回放 3/3 通过 · 真实书房自举自治</h4>
+            <div class="stats"><span class="good">全局提升边界</span><span class="good">直写/暂存分流</span><span>45/45 回归通过</span><span>GitHub 自助安装</span></div></div>
+          <div class="score" style="font-size:16px">✓ 0.1.0</div>
         </article>
       </div>
     </div>
@@ -680,8 +680,8 @@ footer{padding:48px 0 64px}
       <span class="sw" style="color:#9E3B33"><i style="background:#F7EAE8"></i><span style="color:#18181B">⑤ 任意项目代码仓</span></span>
     </div>
     <div class="foot-grid">
-      <p>本页内容对应 <code>engram 0.0.18</code>（Series C 四轮实机 + 三路反事实回放收官候选版）。单个 HTML 文件，内联 CSS / SVG / 原生 JS，<strong>零外部依赖、零网络请求</strong>，可离线打开。<code>0.1.0</code> 正式版等待 <strong>Master Bee</strong> 人工签收。</p>
-      <div class="meta-row" style="margin:0"><span class="tag t-ink">engram 0.0.18</span><span class="tag t-sage">0 外部依赖</span><span class="tag t-ochre">0.1.0 待签收</span></div>
+      <p>本页内容对应 <code>engram v0.1.0</code> 正式版（零插件 Obsidian 配置 + Agent 自助安装文档 + 真实知识库自举自治）。单个 HTML 文件，内联 CSS / SVG / 原生 JS，<strong>零外部依赖、零网络请求</strong>，可离线打开。</p>
+      <div class="meta-row" style="margin:0"><span class="tag t-ink">engram v0.1.0</span><span class="tag t-sage">0 外部依赖</span><span class="tag t-indigo">已发布 · 自治观察期</span></div>
     </div>
   </div>
 </footer>
@@ -754,7 +754,7 @@ api_token   = <span class="c-err">"••••••"</span>  <span class="c-cm
 </template>
 
 <template id="L3">
-  <div class="insp-head"><span class="tag t-ink">第 ③ 层 · 管执行</span><span class="real">engram · 静态 Rust CLI v0.0.18 · 约 1.5MB</span><h3>铁面图书管理员</h3></div>
+  <div class="insp-head"><span class="tag t-ink">第 ③ 层 · 管执行</span><span class="real">engram · 静态 Rust CLI v0.1.0 · 约 1.5MB</span><h3>铁面图书管理员</h3></div>
   <dl class="facts">
     <div><dt>现实比喻</dt><dd>铁面无私的图书管理员：不看面子只看规章——登记编号、查违禁品、按借阅额度配书，缺证件就不放行。</dd></div>
     <div><dt>负责什么</dt><dd>所有必须“每次都一样”的动作：可读文件名与抗冲突 ID、隐私门禁、原子发布、按预算挑选上下文、校验链接与 frontmatter、执行本机探针、给出明确退出码。</dd></div>
@@ -785,7 +785,7 @@ api_token   = <span class="c-err">"••••••"</span>  <span class="c-cm
       <li><span class="code t-terra">3</span><span class="txt">缺必需回执 <code>MISSING_REQUIRED_RECORD</code><small><code>--require</code> 的记录既没加载、也没被已加载文档 <code>incorporates</code> 涵盖</small></span></li>
       <li><span class="code t-terra">4</span><span class="txt">缺本机能力或探针失败 · Fail-Closed<small><code>--strict-caps</code> 下 <code>UNRESOLVED_CAPABILITY</code> / <code>PROBE_FAILED</code>；与 3 同时出现时优先返回 3</small></span></li>
     </ul>
-    <h4>v0.0.18 关键保护与三方边界</h4>
+    <h4>v0.1.0 关键保护与三方边界</h4>
     <ul class="plain">
       <li><strong>全局提升边界（0.0.18）：</strong>单项目纠偏默认留在 <code>40-projects/&lt;slug&gt;/</code>，绝不未经确认写入 <code>CORE.md</code>、<code>taste-*.md</code> 或 <code>20-env/*</code>；即使多项目复发也只可提议，绝不等于授权。</li>
       <li><strong>做减法 · 删除伪语义冲突检测：</strong>保留 JSON <code>conflicts: []</code> 兼容字段；<code>conflicts=0</code> / <code>check=0</code> / <code>inbox=0</code> <strong>只代表结构合规，不代表自然语言零矛盾</strong>。</li>
@@ -815,7 +815,7 @@ api_token   = <span class="c-err">"••••••"</span>  <span class="c-cm
       <li><strong>④ <code>global</code> 反事实测试：</strong>换一个无关项目仍成立且值得默认加载吗？否则不要用 <code>global</code>。</li>
       <li><strong>⑤ 规划前协调 + 证据有界 + 内联限制：</strong>开工前先对比当前任务与召回的审美/环境/经验，冲突时按当前项目走且不覆盖全局；“兼容某接口”旁必须直接写明验证范围（如“仅回环假服务，云端未验”）。</li>
       <li><strong>⑥ 选择性 <code>30-craft/</code> 沉淀（无配额）：</strong>只在“已验证修复 + 非显而易见的故障机制 + 跨项目可复用 + 写明适用边界”时记录；否则静默跳过。</li>
-      <li><strong>⑦ 全局提升边界：</strong>单项目纠偏留在当前项目；重复现象只可提议，绝不等于推广到全局的授权。</li>
+      <li><strong>⑦ 全局提升边界 &amp; 写路径分流：</strong>单项目纠偏留在当前项目（重复现象只可提议，绝不等于推广授权）；高确定性事实直写正式笔记，弱信号与交接回执才走 <code>capture</code> → <code>inbox</code>。</li>
     </ul>
     <h4><code>engram new</code> 精确文件名（支持二级拆分）</h4>
     <table class="ftable">

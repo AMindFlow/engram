@@ -55,10 +55,11 @@ read_when:
 
 ## 文档权属
 
+- 上手与发布入口：[README](../../README.md)、[CHANGELOG](../../CHANGELOG.md)
 - 项目路线图：[项目路线图](roadmap.md)
 - 项目动态基线：[当前状态](current-state.md)
 - 需求入口：[需求总览](../requirements/overview.md)
 - 规格文档目录：[规格目录规则](../specs/AGENTS.md)
 - 正式规格：[Vault Schema](../specs/official/vault-schema.md)、[CLI Protocol](../specs/official/cli-protocol.md)
-- Obsidian 配置建议：[Obsidian 使用与配置建议](obsidian-setup.md)
+- 安装与配置指南：[安装与多机配置指南](install-guide.md)、[Obsidian 使用与配置建议](obsidian-setup.md)
 - 开发与交付流程：[SDD 流程](../workflow/sdd.md)、[GitHub Flow](../workflow/git.md)
