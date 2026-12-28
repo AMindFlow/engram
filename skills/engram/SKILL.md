@@ -59,6 +59,10 @@ Materialize slots ONLY when real evidence exists (never create hollow stub files
    - Exit `3` (`MISSING_REQUIRED_RECORD`) or exit `4` with `--strict-caps`: stop the dependent step and report the gap. `requires_local: false` reports `PORTABLE_ONLY`.
    - Ordinary prose Markdown links inside note bodies are for human Obsidian discovery ONLY — never recursively auto-traverse them.
 
+   **Write path routing (direct curated write vs staged capture)**:
+   - **Direct curated write (`new` / `merge` / `bind`)**: When a signal is already high-certainty and clearly scoped (explicit user rule, stable machine fact, verified cross-project `30-craft/` fix passing §6's gate, or project overlay update), write or revise the curated note directly (respecting §1's global promotion boundary). Never route clear facts through `atoms` just to pad counts.
+   - **Staged capture (`capture` -> `inbox` -> distill)**: Use `engram capture` for weak, provisional, or mid-task signals — tentative observations not yet worth a standalone note, cross-harness review handoffs needing an `engram-ref:` receipt, or `agent-inferred` hypotheses awaiting repetition or owner confirmation. Triage pending atoms at wrap-up via `engram inbox`.
+
 2. **Capture observation**:
    ```sh
    engram capture --category <feedback|taste|pitfall|env|decision> --authority <user-confirmed|agent-inferred> --scope <global|repo:<proj-id>|cap:<cap-id>> --summary "<label <=160 chars>" [--facets <csv>] [--slug <ascii-kebab>] [--link <id[,id]>] [--visual-ref <rel-path>] [--body-file <path> | --body "<markdown>"]

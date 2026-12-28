@@ -12,7 +12,7 @@ read_when:
 
 ## 基线状态
 
-- **当前阶段**：完成 `engram 0.0.18`（Series C 四轮实机路由与读取实验 `0.0.14`–`0.0.18` 全部完成；含 OpenClaw/Hermes 启发槽位与按需扩展、`summary <= 100` + 强制 `read_when`、条目在前的目录 `INDEX.md`、混合 L0/L1 渐进披露、选择性 `30-craft/` 沉淀、规划前偏好协调、全局提升边界与内联能力限制，以及三路反事实回放全通过；`0.1.0` 仍待主理人人工验收签收后发布）。
+- **当前阶段**：完成 `engram 0.0.18`（Series C 四轮实机路由与读取实验 `0.0.14`–`0.0.18` 及三路反事实回放全部通过；并已按评审意见完成 `0.1.0` 前低成本收口：同步 `vault-schema.md` / `cli-protocol.md` / `overview.md` 至 `0.0.18` 现行行为、在 `SKILL.md` 明确直写与 `capture` 分流口径、新增 [Obsidian 使用与配置建议](obsidian-setup.md)；`0.1.0` 仍待主理人人工验收签收后发布）。
 - **默认分支**：`main`（GitHub Flow；当前推进分支 `feat/engram-mvp`，远端 `AMindFlow/engram` 私有仓）。
 - **合并策略**：`pr-update-and-merge`（私有免费组织暂不支持 repository ruleset）。
 
@@ -37,3 +37,4 @@ read_when:
 
 - 长期架构地图：[项目概述](overview.md)
 - 核心规格：[Vault Schema](../specs/official/vault-schema.md)、[CLI Protocol](../specs/official/cli-protocol.md)
+- Obsidian 配置建议：[Obsidian 使用与配置建议](obsidian-setup.md)

@@ -24,7 +24,7 @@ read_when:
 
 ## 范围边界
 
-- **范围内**：`engram` Rust CLI（`context`、`capture`、`check`、`init`、`bind`、`doctor`）、通用伴生技能 `skills/engram/SKILL.md`、基于临时合成 Fixture 的自动化测试套件与本仓库治理文档。
+- **范围内**：`engram` Rust CLI（`init`、`context`、`capture`、`inbox`、`new`、`merge`、`bind`、`index`、`check`、`doctor`）、通用伴生技能 `skills/engram/SKILL.md`、基于临时合成 Fixture 的自动化测试套件与本仓库治理文档。
 - **范围外**：托管云同步服务、内置图谱 GUI（交由 Obsidian 承担）、专有数据库或常驻守护进程；不向任何目标业务代码仓写入 `engram` 配置或依赖。
 
 ## 领域术语
@@ -45,9 +45,10 @@ read_when:
   - `src/frontmatter.rs`：严格有界 YAML frontmatter 子集解析与安全引号编码。
   - `src/vault.rs`：遵循角色忽略边界的知识库遍历、ID 索引与 `incorporates`/`supersedes` 抑制计算。
   - `src/project_match.rs`：Git remote URL 归一化与被动项目匹配（遇歧义绝不静默猜测）。
-  - `src/context.rs`：优先级上下文装配、本机能力探针、冲突提示、回执与 `--require` 校验。
-  - `src/capture.rs`：写入前密钥/路径门禁、原子 `hard_link` 发布与 `engram-ref:` 输出。
-  - `src/check.rs`：角色目录、`.obsidian/app.json`、ID 引用、相对链接/wikilink、密钥与软预算校验。
+  - `src/context.rs`：混合 L0/L1 上下文装配、本机能力探针、回执与 `--require` 校验（保留 `conflicts: []` 兼容字段）。
+  - `src/capture.rs`、`src/inbox.rs`：写入前密钥/路径门禁、原子 `hard_link` 发布、`engram-ref:` 输出与只读蒸馏簇统计。
+  - `src/new.rs`、`src/merge.rs`、`src/index.rs`：内置无模板策展文档生成、无损增量合并与受管 `INDEX.md` 区块同步/安全脚手架升级。
+  - `src/check.rs`：角色目录、`.obsidian/app.json`、ID 引用、相对链接/wikilink、`read_when`/`summary`/`CORE`/索引漂移、密钥与软预算校验。
   - `src/init.rs`、`src/bind.rs`、`src/doctor.rs`：骨架初始化、单向无侵入绑定与环境自检。
   - `skills/engram/SKILL.md`：跨 Harness 可移植操作协议。
   - `tests/`：完全依赖临时合成 Fixture 的端到端与模块测试。
@@ -59,4 +60,5 @@ read_when:
 - 需求入口：[需求总览](../requirements/overview.md)
 - 规格文档目录：[规格目录规则](../specs/AGENTS.md)
 - 正式规格：[Vault Schema](../specs/official/vault-schema.md)、[CLI Protocol](../specs/official/cli-protocol.md)
+- Obsidian 配置建议：[Obsidian 使用与配置建议](obsidian-setup.md)
 - 开发与交付流程：[SDD 流程](../workflow/sdd.md)、[GitHub Flow](../workflow/git.md)
