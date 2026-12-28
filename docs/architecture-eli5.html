@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>engram 架构图解 — 为什么不止一个文件夹？（ELI5 · v0.1.0）</title>
+<style>
+:root{
+  --paper:#F8F6F1; --card:#FFFFFF; --card2:#FCFBF8; --code:#F2EFE8;
+  --ink:#18181B; --slate:#52525B; --line:#E2DFD7; --line2:#CFCAC0;
+  --indigo:#2D4A7C; --indigo-t:#EAEFF7;
+  --sage:#2E6F5E;   --sage-t:#E5F0EB;
+  --ochre:#9A5B13;  --ochre-t:#F8F0E4;
+  --terra:#9E3B33;  --terra-t:#F7EAE8;
+  --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", "Segoe UI", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --r:12px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:72px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.75;overflow-x:hidden;text-rendering:optimizeLegibility}
+img,svg{max-width:100%;display:block}
+code,kbd,.mono{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:.9em}
+code{background:var(--code);border:1px solid var(--line);border-radius:5px;padding:.05em .38em;overflow-wrap:anywhere;word-break:break-word}
+.num{font-variant-numeric:tabular-nums}
+a{color:var(--indigo);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--indigo);outline-offset:3px;border-radius:6px}
+button{font:inherit;color:inherit}
+.wrap{max-width:1200px;margin:0 auto;padding:0 32px}
+@media (max-width:640px){.wrap{padding:0 18px}}
+
+/* ---------- header ---------- */
+.top{position:sticky;top:0;z-index:20;background:rgba(248,246,241,.96);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:56px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.01em;color:var(--ink);text-decoration:none}
+.brand .dot{width:22px;height:22px;border-radius:6px;background:var(--ink);color:var(--paper);display:grid;place-items:center;font-family:var(--mono);font-size:12px}
+.brand small{font-weight:500;color:var(--slate);font-family:var(--mono);font-size:12px}
+.top nav{display:flex;gap:2px;flex-wrap:wrap}
+.top nav a{color:var(--slate);text-decoration:none;font-size:14px;padding:6px 10px;border-radius:8px}
+.top nav a:hover{color:var(--ink);background:#EFECE4}
+.top nav a span{font-family:var(--mono);font-size:12px;margin-right:4px}
+@media (max-width:860px){.top nav{display:none}}
+
+/* ---------- section scaffolding ---------- */
+section{padding:88px 0;border-bottom:1px solid var(--line)}
+@media (max-width:640px){section{padding:60px 0}}
+.eyebrow{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:13px;letter-spacing:.06em;color:var(--slate);text-transform:uppercase;margin:0 0 14px}
+.eyebrow::before{content:"";width:28px;height:1px;background:var(--ink)}
+h1,h2,h3,h4{line-height:1.3;margin:0;letter-spacing:-.005em}
+h2{font-size:clamp(26px,3.2vw,38px);font-weight:750}
+.lede{color:var(--slate);font-size:17px;max-width:760px;margin:14px 0 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r)}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;line-height:1;padding:6px 9px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.t-sage{color:var(--sage);background:var(--sage-t)}
+.t-indigo{color:var(--indigo);background:var(--indigo-t)}
+.t-ochre{color:var(--ochre);background:var(--ochre-t)}
+.t-terra{color:var(--terra);background:var(--terra-t)}
+.t-ink{color:var(--paper);background:var(--ink);border-color:var(--ink)}
+
+/* ---------- hero ---------- */
+.hero{padding:72px 0 80px}
+.hero h1{font-size:clamp(34px,5.4vw,62px);font-weight:800;letter-spacing:-.02em;line-height:1.14;max-width:980px}
+.hero h1 .mono-word{font-family:var(--mono);font-weight:700;background:var(--ink);color:var(--paper);padding:0 .22em;border-radius:8px;font-size:.88em}
+.hero h1 .q{color:var(--slate);font-weight:700;display:block}
+.tagline{font-size:clamp(17px,1.8vw,20px);color:var(--ink);max-width:860px;margin:26px 0 0;line-height:1.8}
+.tagline b{background:linear-gradient(transparent 62%, #EADFC9 62%);font-weight:700}
+.meta-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.oneliner{margin-top:40px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.oneliner .card{padding:22px 24px}
+.oneliner h3{font-size:15px;display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.oneliner p{margin:0;color:var(--slate)}
+.oneliner .bad h3{color:var(--terra)}
+.oneliner .good h3{color:var(--sage)}
+.harness{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0}
+.harness span{font-family:var(--mono);font-size:13px;border:1px solid var(--line2);border-radius:7px;padding:2px 8px;background:var(--card2);color:var(--ink)}
+@media (max-width:760px){.oneliner{grid-template-columns:minmax(0,1fr)}}
+
+.strip-title{margin:56px 0 16px;font-size:15px;color:var(--slate);font-weight:600;display:flex;align-items:center;gap:10px}
+.strip-title::after{content:"";flex:1;height:1px;background:var(--line)}
+.strip{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--line);border-radius:var(--r);background:var(--card);overflow:hidden}
+.strip li{padding:22px 20px 22px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:10px;min-width:0}
+.strip li:last-child{border-right:0}
+.strip .ico{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;border:1px solid currentColor}
+.strip .ico svg{width:22px;height:22px}
+.strip .n{font-family:var(--mono);font-size:12px;color:var(--slate)}
+.strip h3{font-size:18px;font-weight:750}
+.strip .real{font-family:var(--mono);font-size:12.5px;color:var(--ink);background:var(--code);border:1px solid var(--line);border-radius:6px;padding:4px 7px;overflow-wrap:anywhere;line-height:1.5}
+.strip p{margin:0;font-size:14px;color:var(--slate);line-height:1.65}
+.plus{display:none}
+@media (max-width:1080px){.strip{grid-template-columns:repeat(2,minmax(0,1fr))}.strip li{border-bottom:1px solid var(--line)}.strip li:nth-child(2n){border-right:0}.strip li:last-child{grid-column:1/-1;border-bottom:0}}
+@media (max-width:560px){.strip{grid-template-columns:minmax(0,1fr)}.strip li{border-right:0}.strip li:last-child{grid-column:auto}}
+
+/* ---------- architecture ---------- */
+.arch{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,1fr);gap:28px;margin-top:40px;align-items:start}
+.arch-fig{position:sticky;top:76px;padding:18px 18px 12px}
+@media (max-width:980px){.arch{grid-template-columns:minmax(0,1fr)}.arch-fig{position:static}}
+.layer-btns{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.lbtn{border:1px solid var(--line2);background:var(--card2);border-radius:999px;padding:6px 12px;font-size:13.5px;cursor:pointer;line-height:1.3;color:var(--ink)}
+.lbtn:hover{border-color:var(--ink)}
+.lbtn[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.hint{font-size:13px;color:var(--slate);margin:10px 2px 0;display:flex;gap:6px;align-items:center}
+#archSvg{width:100%;height:auto}
+#archSvg text{font-family:var(--sans)}
+#archSvg .m{font-family:var(--mono)}
+.layer{cursor:pointer;outline:none}
+.layer .ring{fill:none;stroke:transparent;stroke-width:2.5}
+.layer[aria-pressed="true"] .ring{stroke:var(--ink)}
+.layer:focus-visible .ring{stroke:var(--indigo);stroke-dasharray:6 4}
+.layer:hover .shape{stroke-width:2}
+.layer[aria-pressed="true"] .shape{stroke-width:2}
+.pin{opacity:0}
+.layer[aria-pressed="true"] .pin{opacity:1}
+
+.inspector{padding:26px 26px 28px;min-height:420px}
+.insp-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.insp-head h3{font-size:24px;font-weight:800;flex-basis:100%}
+.insp-head .real{font-family:var(--mono);font-size:13px;color:var(--slate);overflow-wrap:anywhere}
+.facts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0;margin:0;border-bottom:1px solid var(--line)}
+.facts>div{padding:16px 16px 16px 0;border-bottom:1px solid var(--line)}
+.facts>div:nth-child(2n){padding-left:16px;border-left:1px solid var(--line);padding-right:0}
+.facts>div:nth-last-child(-n+2){border-bottom:0}
+.facts dt{font-size:12.5px;font-weight:700;letter-spacing:.04em;color:var(--slate);margin-bottom:6px;display:flex;align-items:center;gap:6px}
+.facts dt i{font-style:normal;font-family:var(--mono);font-size:11.5px;border:1px solid var(--line2);border-radius:4px;padding:0 5px;color:var(--slate)}
+.facts dd{margin:0;font-size:14.5px;line-height:1.7}
+.facts dd.never{color:var(--terra)}
+@media (max-width:620px){.facts{grid-template-columns:minmax(0,1fr)}.facts>div,.facts>div:nth-child(2n){padding:14px 0;border-left:0}.facts>div:nth-last-child(-n+2){border-bottom:1px solid var(--line)}.facts>div:last-child{border-bottom:0}}
+.extra{margin-top:22px}
+.extra h4{font-size:15px;font-weight:750;margin:22px 0 10px;display:flex;align-items:center;gap:8px}
+.extra h4:first-child{margin-top:0}
+.extra p,.extra li{font-size:14.5px}
+.extra ul.plain{margin:0;padding-left:1.1em}
+.extra ul.plain li{margin:4px 0}
+.folders{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.folders li{border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:var(--card2);min-width:0}
+.folders li b{display:block;font-family:var(--mono);font-size:13px;font-weight:700;overflow-wrap:anywhere}
+.folders li span{display:block;font-size:13.5px;color:var(--slate);line-height:1.6;margin-top:3px}
+.folders li.deny{background:var(--terra-t);border-color:#E3C3BE}
+.folders li.deny b,.folders li.deny span{color:var(--terra)}
+@media (max-width:520px){.folders{grid-template-columns:minmax(0,1fr)}}
+.cmds{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.cmds li{border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:var(--card2);font-size:13.5px;line-height:1.6;color:var(--slate);min-width:0}
+.cmds li code{display:inline-block;margin-bottom:3px;background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:700}
+@media (max-width:520px){.cmds{grid-template-columns:minmax(0,1fr)}}
+.exits{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.exits li{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--card)}
+.exits li:last-child{border-bottom:0}
+.exits .code{font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:800;font-size:18px;width:40px;height:34px;border-radius:7px;display:grid;place-items:center;border:1px solid currentColor}
+.exits .txt{font-size:14px;line-height:1.55}
+.exits .txt small{display:block;color:var(--slate);font-size:12.5px}
+.ftable{width:100%;border-collapse:collapse;font-size:14px}
+.ftable th,.ftable td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.ftable th{font-size:12.5px;color:var(--slate);font-weight:700;background:var(--card2)}
+.ftable td code{font-size:12.5px}
+.vs{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.vs div{border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-size:14px}
+.vs .no{background:var(--terra-t);border-color:#E3C3BE;color:var(--terra)}
+.vs .yes{background:var(--sage-t);border-color:#BFD8CE;color:var(--sage)}
+.vs b{font-family:var(--mono);margin-right:6px}
+.cls{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.cls div{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center;border:1px solid var(--line);border-radius:9px;padding:12px;background:var(--card2);font-size:14px}
+.cls .arrow{color:var(--slate);font-family:var(--mono)}
+@media (max-width:520px){.cls div{grid-template-columns:minmax(0,1fr)}.cls .arrow{transform:rotate(90deg);justify-self:start}}
+
+/* ---------- code ---------- */
+pre.term{margin:0;background:var(--code);border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-family:var(--mono);font-size:13px;line-height:1.7;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;font-variant-numeric:tabular-nums}
+.c-p{color:var(--slate);user-select:none}
+.c-cmd{color:var(--indigo);font-weight:700}
+.c-f{color:var(--ochre)}
+.c-ok{color:var(--sage);font-weight:700}
+.c-err{color:var(--terra);font-weight:700}
+.c-cm{color:var(--slate)}
+
+/* ---------- flows ---------- */
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:36px}
+.tab{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid var(--line2);background:var(--card);border-radius:12px;padding:12px 16px;cursor:pointer;min-width:0;flex:1 1 240px}
+.tab .k{font-family:var(--mono);font-size:12px;color:var(--slate)}
+.tab .l{font-weight:700;font-size:15.5px;line-height:1.45}
+.tab:hover{border-color:var(--ink)}
+.tab[aria-selected="true"]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.tab[aria-selected="true"] .k{color:#D4D4D8}
+.flow{margin-top:14px;padding:22px}
+.flow-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:8px}
+.flow-head h3{font-size:20px;font-weight:800}
+.flow-head p{margin:0;color:var(--slate);font-size:14px}
+#lane{width:100%;height:auto;margin:6px 0 4px}
+#lane text{font-family:var(--sans)}
+#lane .sub{font-family:var(--mono)}
+#lane .node rect{fill:#FFFFFF;stroke:var(--line2);stroke-width:1;transition:fill .3s,stroke .3s}
+#lane .node .lab{fill:var(--slate);font-weight:700}
+#lane .node .sub{fill:var(--slate)}
+#lane .node .tick{stroke:transparent;stroke-width:2}
+#lane .node.on rect{fill:var(--acc-t);stroke:var(--acc);stroke-width:2}
+#lane .node.on .lab{fill:var(--acc)}
+#lane .node.on .tick{stroke:var(--acc)}
+#lane .rail{stroke:var(--line2);stroke-width:2}
+#lane .seg{stroke:var(--acc);stroke-width:4;stroke-linecap:round;transition:all .35s}
+#lane .packet{fill:var(--acc)}
+#lane .packet-halo{fill:var(--acc);opacity:.18}
+@media (max-width:600px){#lane .sub{display:none}}
+.flow-body{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:22px;margin-top:14px}
+@media (max-width:860px){.flow-body{grid-template-columns:minmax(0,1fr)}}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;counter-reset:s}
+.step-btn{width:100%;display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--card2);border-radius:10px;padding:9px 12px;cursor:pointer;font-size:14.5px;line-height:1.45}
+.step-btn .i{font-family:var(--mono);font-weight:700;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line2);font-size:13px;color:var(--slate);background:var(--card)}
+.step-btn:hover{border-color:var(--ink)}
+.step-btn[aria-current="step"]{border-color:var(--acc);background:var(--acc-t);color:var(--acc);font-weight:700}
+.step-btn[aria-current="step"] .i{background:var(--acc);border-color:var(--acc);color:#FFFFFF}
+.step-btn.done .i{color:var(--acc);border-color:var(--acc)}
+.detail{border:1px solid var(--line);border-radius:12px;padding:20px 22px;background:var(--card2);min-width:0;display:flex;flex-direction:column;gap:14px}
+.detail .kicker{font-family:var(--mono);font-size:12.5px;color:var(--acc);font-weight:700}
+.detail h4{font-size:20px;font-weight:800}
+.detail .body p{margin:0 0 8px;font-size:15px}
+.detail .body p:last-child{margin-bottom:0}
+.detail .why{border-left:3px solid var(--acc);padding:4px 0 4px 12px;font-size:14px;color:var(--slate)}
+.ctrls{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:auto;padding-top:6px}
+.btn{border:1px solid var(--ink);background:var(--card);border-radius:10px;padding:9px 16px;cursor:pointer;font-weight:650;font-size:14.5px;color:var(--ink);display:inline-flex;align-items:center;gap:6px}
+.btn.primary{background:var(--ink);color:var(--paper)}
+.btn:disabled{border-color:var(--line2);color:#6B6B73;background:#F1EFEA;cursor:not-allowed}
+.counter{font-family:var(--mono);font-size:13.5px;color:var(--slate);font-variant-numeric:tabular-nums}
+.kbd-hint{font-size:12.5px;color:var(--slate)}
+.kbd-hint kbd{border:1px solid var(--line2);border-bottom-width:2px;border-radius:5px;padding:0 5px;background:var(--card)}
+
+/* ---------- FAQ ---------- */
+.faq{margin-top:36px;display:flex;flex-direction:column;gap:10px}
+.faq-item{overflow:hidden}
+.faq-q{width:100%;display:grid;grid-template-columns:44px minmax(0,1fr) 28px;gap:14px;align-items:center;text-align:left;border:0;background:transparent;padding:20px 22px;cursor:pointer;border-radius:var(--r)}
+.faq-q .qn{font-family:var(--mono);font-weight:800;font-size:15px;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--code);border:1px solid var(--line)}
+.faq-q .qt{font-size:17.5px;font-weight:750;line-height:1.5}
+.faq-q .chev{width:26px;height:26px;border:1px solid var(--line2);border-radius:50%;display:grid;place-items:center;transition:transform .25s}
+.faq-q[aria-expanded="true"] .chev{transform:rotate(45deg);background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.faq-q[aria-expanded="true"] .qn{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.faq-a{padding:0 22px 22px 80px}
+.faq-a .short{font-size:16px;font-weight:700;margin:0 0 10px;color:var(--ink)}
+.faq-a p,.faq-a li{color:var(--slate);font-size:15px}
+.faq-a ul{padding-left:1.1em;margin:8px 0 0}
+.faq-a li{margin:5px 0}
+.faq-a li b{color:var(--ink)}
+@media (max-width:640px){.faq-q{grid-template-columns:36px minmax(0,1fr) 26px;padding:16px;gap:10px}.faq-q .qn{width:34px;height:34px}.faq-q .qt{font-size:16px}.faq-a{padding:0 16px 18px 16px}}
+.faq-tools{display:flex;justify-content:flex-end;margin-top:20px}
+
+/* ---------- rounds ---------- */
+.rounds{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px;margin-top:40px;align-items:start}
+@media (max-width:980px){.rounds{grid-template-columns:minmax(0,1fr)}}
+.chart-card{padding:22px 22px 14px}
+.chart-card h3{font-size:16px;font-weight:750;margin-bottom:4px}
+.chart-card .sub{font-size:13.5px;color:var(--slate);margin:0 0 6px}
+#chart{width:100%;height:auto}
+#chart text{font-family:var(--sans)}
+#chart .m{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.bar{transform-box:fill-box;transform-origin:50% 100%;transition:transform 1s cubic-bezier(.2,.7,.2,1)}
+.chart-wait .bar{transform:scaleY(.02)}
+.chart-wait .vlab,.chart-wait .trend{opacity:0}
+.vlab,.trend{transition:opacity .6s .7s}
+.rcards{display:flex;flex-direction:column;gap:10px}
+.rcard{padding:16px 18px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center}
+.rcard .rv{font-family:var(--mono);font-size:12.5px;color:var(--slate)}
+.rcard h4{font-size:16px;font-weight:750}
+.rcard .score{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:26px;font-weight:800;text-align:right;line-height:1.1}
+.rcard .score small{font-size:13px;color:var(--slate);font-weight:600}
+.rcard .stats{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.rcard .stats span{font-size:12.5px;border:1px solid var(--line);border-radius:6px;padding:2px 7px;background:var(--card2);color:var(--ink);font-variant-numeric:tabular-nums}
+.rcard .stats span.bad{color:var(--terra);background:var(--terra-t);border-color:#E3C3BE}
+.rcard .stats span.good{color:var(--sage);background:var(--sage-t);border-color:#BFD8CE}
+.rbadge{width:44px;height:44px;border-radius:10px;display:grid;place-items:center;font-family:var(--mono);font-weight:800;border:1px solid currentColor}
+.rcard.next{border-style:dashed;background:transparent}
+@media (max-width:520px){.rcard{grid-template-columns:auto minmax(0,1fr)}.rcard .score{grid-column:1/-1;text-align:left}}
+
+/* ---------- footer ---------- */
+footer{padding:48px 0 64px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.legend .sw{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;color:var(--ink)}
+.legend .sw i{width:12px;height:12px;border-radius:3px;border:1px solid currentColor;display:inline-block}
+.foot-grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:end;margin-top:20px}
+.foot-grid p{margin:0;color:var(--slate);font-size:14px}
+@media (max-width:760px){.foot-grid{grid-template-columns:minmax(0,1fr)}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#hero"><span class="dot" aria-hidden="true">e</span>engram 架构图解 <small>v0.1.0</small></a>
+    <nav aria-label="章节导航">
+      <a href="#arch"><span>01</span>五层总览</a>
+      <a href="#flows"><span>02</span>数据流演示</a>
+      <a href="#why"><span>03</span>灵魂五问</a>
+      <a href="#rounds"><span>04</span>实验演进</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<!-- ================= HERO ================= -->
+<section class="hero" id="hero" aria-labelledby="h-hero">
+  <div class="wrap">
+    <p class="eyebrow">ELI5 · 像给 5 岁小朋友讲故事一样</p>
+    <h1 id="h-hero"><span class="mono-word">engram</span> 架构图解 —<span class="q">为什么不止一个文件夹？</span></h1>
+    <p class="tagline"><b>30 秒一句话：</b>你在 Codex、AGY、pi agent、dsh 之间来回切换时，<b>不用再一遍遍重复</b>你的审美偏好、踩过的坑和这台电脑的环境配置——说一次，记成一张卡；任何 AI 助手开工前都能按需拿到；本机没有的东西，它会<b>直接喊停，而不是瞎猜</b>。</p>
+    <div class="meta-row">
+      <span class="tag t-ink">engram v0.1.0</span>
+      <span class="tag t-sage">纯 Markdown · 目录 INDEX 路由</span>
+      <span class="tag t-indigo">混合 L0/L1 · 零运行时依赖</span>
+      <span class="tag t-terra">Fail-Closed · 全局提升边界</span>
+    </div>
+
+    <div class="oneliner">
+      <div class="card bad">
+        <h3><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>没有 engram 的日常</h3>
+        <p>每换一个 AI 助手，你都要重新交代一遍：“别用霓虹渐变”“这台 Mac 上 GUI 自动化工具怎么调”“上次那个构建坑要先清缓存”……说过的话散落在各家聊天记录里，谁也读不到谁。</p>
+        <div class="harness" aria-label="互不相通的 AI 助手"><span>Codex</span><span>AGY</span><span>pi agent</span><span>dsh</span></div>
+      </div>
+      <div class="card good">
+        <h3><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>有了 engram 之后</h3>
+        <p>纠正一次 → 落成一张带编号的“便利贴” → 攒够了蒸馏成正式笔记。下次不管打开哪个助手，它先向“图书管理员”领一份<strong>今天该看的资料包</strong>（有字数预算，绝不塞爆），本机缺的能力当场报错。</p>
+        <div class="harness" aria-label="共享同一书房的 AI 助手"><span>Codex</span><span>AGY</span><span>pi agent</span><span>dsh</span><span>→ 同一间书房</span></div>
+      </div>
+    </div>
+
+    <h2 class="strip-title">一条街上的 5 个角色（日常比喻）</h2>
+    <ol class="strip">
+      <li>
+        <span class="ico t-sage" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 20h18M5 20V5h3v15M10 20V7h3v13M15.5 20l-1.5-12 2.8-.4 1.6 12.4"/></svg></span>
+        <span class="n">① 存放</span>
+        <h3>私人书房</h3>
+        <span class="real">Vault 目录，如 hive/</span>
+        <p>你所有的笔记都在这里，纯 Markdown，Obsidian 一打开就能读。</p>
+      </li>
+      <li>
+        <span class="ico t-ink" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></svg></span>
+        <span class="n">③ 执行</span>
+        <h3>铁面图书管理员</h3>
+        <span class="real">engram 静态 Rust CLI v0.1.0</span>
+        <p>只按规章办事：目录索引同步、<code>read_when</code> 路由、隐私门禁、按预算配 L0/L1、缺东西就喊停。</p>
+      </li>
+      <li>
+        <span class="ico t-indigo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 016.5 3H20v15H6.5A2.5 2.5 0 004 20.5zM4 20.5A2.5 2.5 0 006.5 23H20M8 8h8M8 11.5h6"/></svg></span>
+        <span class="n">④ 判断</span>
+        <h3>给 AI 看的工作手册</h3>
+        <span class="real">SKILL.md + AGENTS.md</span>
+        <p>教 AI 什么时候该记、记到哪、跟人说话别满嘴术语。</p>
+      </li>
+      <li>
+        <span class="ico t-ochre" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M15 12v2"/></svg></span>
+        <span class="n">② 本机</span>
+        <h3>这台电脑的钥匙串</h3>
+        <span class="real">~/.config/engram/<wbr>config.toml</span>
+        <p>只配这台机器的锁：本机路径、能力探针，绝不随云盘同步。</p>
+      </li>
+      <li>
+        <span class="ico t-terra" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 9h16M4 15h16M10 6h4M10 12h4M10 18h4"/></svg></span>
+        <span class="n">⑤ 团队</span>
+        <h3>公司项目档案柜</h3>
+        <span class="real">任意项目代码仓库</span>
+        <p>产品规格跟着代码走，与 engram 互不感知；没装 engram 的同事也能直接接手。</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<!-- ================= ARCH ================= -->
+<section id="arch" aria-labelledby="h-arch">
+  <div class="wrap">
+    <p class="eyebrow">01 · 可点击的 5 层架构总览</p>
+    <h2 id="h-arch">点一层，看它“管什么、绝不碰什么”</h2>
+    <p class="lede">每一层只干一件事。把它们拆开不是为了复杂，而是因为它们的<strong>主人不同、同步方式不同、可信程度不同</strong>——硬塞进一个文件夹，就会出现“密钥被同步到云盘”或“AI 照着别的电脑的路径瞎跑”这种事故。</p>
+
+    <div class="arch">
+      <figure class="card arch-fig" style="margin:0">
+        <div class="layer-btns" role="group" aria-label="选择架构层">
+          <button class="lbtn" type="button" data-layer="1" aria-pressed="true" aria-controls="inspector">① 私人书房</button>
+          <button class="lbtn" type="button" data-layer="2" aria-pressed="false" aria-controls="inspector">② 钥匙串</button>
+          <button class="lbtn" type="button" data-layer="3" aria-pressed="false" aria-controls="inspector">③ 图书管理员</button>
+          <button class="lbtn" type="button" data-layer="4" aria-pressed="false" aria-controls="inspector">④ 工作手册</button>
+          <button class="lbtn" type="button" data-layer="5" aria-pressed="false" aria-controls="inspector">⑤ 档案柜</button>
+        </div>
+        <svg id="archSvg" viewBox="0 0 600 650" role="group" aria-label="engram 五层架构图，可点击每一层查看详情">
+          <defs>
+            <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#52525B"/></marker>
+          </defs>
+          <!-- harness row -->
+          <text x="20" y="22" font-size="14" fill="#52525B">你今天用的 AI 助手（随时切换）</text>
+          <g font-size="16" font-weight="700" text-anchor="middle">
+            <rect x="20" y="34" width="131" height="44" rx="9" fill="#FFFFFF" stroke="#CFCAC0" stroke-dasharray="4 3"/><text x="85.5" y="61" class="m" fill="#18181B">Codex</text>
+            <rect x="163" y="34" width="131" height="44" rx="9" fill="#FFFFFF" stroke="#CFCAC0" stroke-dasharray="4 3"/><text x="228.5" y="61" class="m" fill="#18181B">AGY</text>
+            <rect x="306" y="34" width="131" height="44" rx="9" fill="#FFFFFF" stroke="#CFCAC0" stroke-dasharray="4 3"/><text x="371.5" y="61" class="m" fill="#18181B">pi agent</text>
+            <rect x="449" y="34" width="131" height="44" rx="9" fill="#FFFFFF" stroke="#CFCAC0" stroke-dasharray="4 3"/><text x="514.5" y="61" class="m" fill="#18181B">dsh</text>
+          </g>
+          <g stroke="#52525B" stroke-width="1.3" marker-end="url(#ah)">
+            <line x1="85.5" y1="78" x2="85.5" y2="98"/><line x1="228.5" y1="78" x2="228.5" y2="98"/>
+            <line x1="371.5" y1="78" x2="371.5" y2="98"/><line x1="514.5" y1="78" x2="514.5" y2="98"/>
+          </g>
+
+          <!-- ④ handbook -->
+          <g class="layer" data-layer="4" tabindex="0" role="button" aria-pressed="false" aria-controls="inspector" aria-label="第 4 层：给 AI 看的工作手册，SKILL.md 加 AGENTS.md">
+            <rect class="ring" x="15" y="95" width="570" height="86" rx="14"/>
+            <rect class="shape" x="20" y="100" width="560" height="76" rx="11" fill="#EAEFF7" stroke="#2D4A7C"/>
+            <text x="40" y="133" font-size="19" font-weight="800" fill="#2D4A7C">④ 给 AI 看的工作手册</text>
+            <text x="40" y="160" font-size="14" fill="#52525B"><tspan class="m">SKILL.md + AGENTS.md</tspan> · 教 AI 何时记、记到哪</text>
+            <text x="560" y="133" font-size="13" font-weight="700" fill="#2D4A7C" text-anchor="end">管判断</text>
+            <circle class="pin" cx="560" cy="156" r="5" fill="#2D4A7C"/>
+          </g>
+          <line x1="300" y1="176" x2="300" y2="208" stroke="#52525B" stroke-width="1.3" marker-end="url(#ah)"/>
+          <text x="310" y="197" font-size="12.5" fill="#52525B">照手册调用</text>
+
+          <!-- ③ CLI -->
+          <g class="layer" data-layer="3" tabindex="0" role="button" aria-pressed="false" aria-controls="inspector" aria-label="第 3 层：铁面图书管理员，engram 静态 Rust CLI v0.1.0">
+            <rect class="ring" x="15" y="205" width="570" height="104" rx="14"/>
+            <rect class="shape" x="20" y="210" width="560" height="94" rx="11" fill="#18181B" stroke="#18181B"/>
+            <text x="40" y="240" font-size="19" font-weight="800" fill="#FFFFFF">③ 铁面图书管理员</text>
+            <text x="40" y="264" font-size="14" fill="#D4D4D8"><tspan class="m">engram</tspan> · 静态 Rust CLI <tspan class="m">v0.1.0</tspan> · 约 1.5MB · 零运行时依赖</text>
+            <text x="40" y="288" font-size="11.5" class="m" fill="#E4E4E7">init context capture inbox new merge bind index check doctor</text>
+            <text x="560" y="240" font-size="13" font-weight="700" fill="#F4F4F5" text-anchor="end">管执行</text>
+            <circle class="pin" cx="560" cy="282" r="5" fill="#FFFFFF"/>
+          </g>
+          <g stroke="#52525B" stroke-width="1.3" marker-end="url(#ah)">
+            <line x1="205" y1="304" x2="205" y2="338"/>
+            <line x1="495" y1="304" x2="495" y2="338"/>
+          </g>
+          <text x="214" y="326" font-size="12.5" fill="#52525B">读写</text>
+          <text x="504" y="326" font-size="12.5" fill="#52525B">只读</text>
+
+          <!-- ① vault -->
+          <g class="layer" data-layer="1" tabindex="0" role="button" aria-pressed="true" aria-controls="inspector" aria-label="第 1 层：私人书房，Vault 目录，例如 hive">
+            <rect class="ring" x="15" y="335" width="380" height="190" rx="14"/>
+            <rect class="shape" x="20" y="340" width="370" height="180" rx="11" fill="#E5F0EB" stroke="#2E6F5E"/>
+            <text x="34" y="370" font-size="19" font-weight="800" fill="#2E6F5E">① 私人书房</text>
+            <text x="376" y="370" font-size="13" font-weight="700" fill="#2E6F5E" text-anchor="end">管存放</text>
+            <text x="34" y="394" font-size="13.5" fill="#52525B">Vault 目录（如 <tspan class="m">hive/</tspan>）· 可被任意同步工具同步</text>
+            <g font-size="12" class="m">
+              <rect x="34" y="406" width="108" height="28" rx="6" fill="#FFFFFF" stroke="#BFD8CE"/><text x="44" y="425" fill="#18181B">00·atoms</text>
+              <rect x="150" y="406" width="108" height="28" rx="6" fill="#F7EAE8" stroke="#E3C3BE"/><text x="158" y="425" fill="#9E3B33">00·captures ✕</text>
+              <rect x="266" y="406" width="108" height="28" rx="6" fill="#FFFFFF" stroke="#BFD8CE"/><text x="276" y="425" fill="#18181B">10·me</text>
+              <rect x="34" y="440" width="108" height="28" rx="6" fill="#FFFFFF" stroke="#BFD8CE"/><text x="44" y="459" fill="#18181B">20·env</text>
+              <rect x="150" y="440" width="108" height="28" rx="6" fill="#FFFFFF" stroke="#BFD8CE"/><text x="160" y="459" fill="#18181B">30·craft</text>
+              <rect x="266" y="440" width="108" height="28" rx="6" fill="#FFFFFF" stroke="#BFD8CE"/><text x="276" y="459" fill="#18181B">40·projects</text>
+              <rect x="34" y="474" width="108" height="28" rx="6" fill="#FFFFFF" stroke="#BFD8CE"/><text x="44" y="493" fill="#18181B">50·workbench</text>
+              <rect x="150" y="474" width="108" height="28" rx="6" fill="#FFFFFF" stroke="#BFD8CE"/><text x="160" y="493" fill="#18181B">90·archive</text>
+              <rect x="266" y="474" width="108" height="28" rx="6" fill="#FFFFFF" stroke="#BFD8CE"/><text x="276" y="493" fill="#18181B">99·assets</text>
+            </g>
+            <circle class="pin" cx="376" cy="390" r="5" fill="#2E6F5E"/>
+          </g>
+
+          <!-- ② keychain -->
+          <g class="layer" data-layer="2" tabindex="0" role="button" aria-pressed="false" aria-controls="inspector" aria-label="第 2 层：这台电脑的钥匙串，config.toml">
+            <rect class="ring" x="405" y="335" width="180" height="190" rx="14"/>
+            <rect class="shape" x="410" y="340" width="170" height="180" rx="11" fill="#F8F0E4" stroke="#9A5B13"/>
+            <text x="424" y="370" font-size="19" font-weight="800" fill="#9A5B13">② 钥匙串</text>
+            <text x="566" y="370" font-size="13" font-weight="700" fill="#9A5B13" text-anchor="end">管本机</text>
+            <text x="424" y="396" font-size="14" fill="#52525B">这台电脑专属</text>
+            <text x="424" y="424" font-size="12" class="m" fill="#18181B">~/.config/engram/</text>
+            <text x="424" y="442" font-size="12" class="m" fill="#18181B">config.toml</text>
+            <text x="424" y="474" font-size="13" font-weight="700" fill="#9A5B13">仅本机 · 不同步</text>
+            <text x="424" y="496" font-size="13" fill="#52525B">密钥类键自动脱敏</text>
+            <circle class="pin" cx="566" cy="496" r="5" fill="#9A5B13"/>
+          </g>
+
+          <!-- bind connector -->
+          <line x1="320" y1="520" x2="320" y2="562" stroke="#52525B" stroke-width="1.3" stroke-dasharray="4 3" marker-start="url(#ah)"/>
+          <text x="330" y="547" font-size="12.5" fill="#52525B"><tspan class="m">bind</tspan>：只在书房写 overlay，绝不改仓库</text>
+
+          <!-- ⑤ repo -->
+          <g class="layer" data-layer="5" tabindex="0" role="button" aria-pressed="false" aria-controls="inspector" aria-label="第 5 层：公司项目档案柜，任意项目代码仓库">
+            <rect class="ring" x="15" y="561" width="570" height="82" rx="14"/>
+            <rect class="shape" x="20" y="566" width="560" height="72" rx="11" fill="#F7EAE8" stroke="#9E3B33"/>
+            <text x="40" y="596" font-size="19" font-weight="800" fill="#9E3B33">⑤ 公司项目档案柜</text>
+            <text x="560" y="596" font-size="13" font-weight="700" fill="#9E3B33" text-anchor="end">管团队</text>
+            <text x="40" y="622" font-size="14" fill="#52525B">任意代码仓（与治理工具互不感知）· 不装 engram 也能接手</text>
+            <circle class="pin" cx="560" cy="618" r="5" fill="#9E3B33"/>
+          </g>
+        </svg>
+        <figcaption class="hint"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor"/><path d="M8 7v4M8 4.6v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>点击图中任意一层，或用 Tab 聚焦后按 Enter / 空格。</figcaption>
+      </figure>
+
+      <article class="card inspector" id="inspector" aria-live="polite" aria-label="架构层详情"></article>
+    </div>
+  </div>
+</section>
+
+<!-- ================= FLOWS ================= -->
+<section id="flows" aria-labelledby="h-flows">
+  <div class="wrap">
+    <p class="eyebrow">02 · 三条可步进的数据流</p>
+    <h2 id="h-flows">看一句话，怎么在五层之间“走一圈”</h2>
+    <p class="lede">选一个场景，用「下一步」一格一格往前走。上方的小站台图会亮起当前参与的角色，小圆点代表信息正在流动的方向。</p>
+
+    <div class="tabs" role="tablist" aria-label="数据流场景">
+      <button class="tab" role="tab" type="button" id="tab-a" data-flow="a" aria-selected="true" aria-controls="flow-panel" tabindex="0"><span class="k">场景 A</span><span class="l">日常吐槽 → 便利贴 → Obsidian 正式文档</span></button>
+      <button class="tab" role="tab" type="button" id="tab-b" data-flow="b" aria-selected="false" aria-controls="flow-panel" tabindex="-1"><span class="k">场景 B · 例 2</span><span class="l">跨 Harness 审美复核</span></button>
+      <button class="tab" role="tab" type="button" id="tab-c" data-flow="c" aria-selected="false" aria-controls="flow-panel" tabindex="-1"><span class="k">场景 C · 例 1</span><span class="l">换电脑防瞎猜 Fail-Closed</span></button>
+    </div>
+
+    <div class="card flow" id="flow-panel" role="tabpanel" aria-labelledby="tab-a">
+      <div class="flow-head">
+        <h3 id="flowTitle">—</h3>
+        <p id="flowSub">—</p>
+      </div>
+      <svg id="lane" viewBox="0 0 640 150" aria-hidden="true">
+        <line class="rail" x1="72" y1="122" x2="568" y2="122"/>
+        <line class="seg" id="seg" x1="72" y1="122" x2="72" y2="122"/>
+        <g class="node" data-i="0"><line class="tick" x1="72" y1="78" x2="72" y2="122"/><rect x="16" y="14" width="112" height="64" rx="10"/><text class="lab" x="72" y="44" font-size="18" text-anchor="middle"></text><text class="sub" x="72" y="64" font-size="12" text-anchor="middle"></text></g>
+        <g class="node" data-i="1"><line class="tick" x1="196" y1="78" x2="196" y2="122"/><rect x="140" y="14" width="112" height="64" rx="10"/><text class="lab" x="196" y="44" font-size="18" text-anchor="middle"></text><text class="sub" x="196" y="64" font-size="12" text-anchor="middle"></text></g>
+        <g class="node" data-i="2"><line class="tick" x1="320" y1="78" x2="320" y2="122"/><rect x="264" y="14" width="112" height="64" rx="10"/><text class="lab" x="320" y="44" font-size="18" text-anchor="middle"></text><text class="sub" x="320" y="64" font-size="12" text-anchor="middle"></text></g>
+        <g class="node" data-i="3"><line class="tick" x1="444" y1="78" x2="444" y2="122"/><rect x="388" y="14" width="112" height="64" rx="10"/><text class="lab" x="444" y="44" font-size="18" text-anchor="middle"></text><text class="sub" x="444" y="64" font-size="12" text-anchor="middle"></text></g>
+        <g class="node" data-i="4"><line class="tick" x1="568" y1="78" x2="568" y2="122"/><rect x="512" y="14" width="112" height="64" rx="10"/><text class="lab" x="568" y="44" font-size="18" text-anchor="middle"></text><text class="sub" x="568" y="64" font-size="12" text-anchor="middle"></text></g>
+        <g id="packet"><circle class="packet-halo" cx="0" cy="122" r="13"/><circle class="packet" cx="0" cy="122" r="6.5"/></g>
+      </svg>
+
+      <div class="flow-body">
+        <ol class="steps" id="steps" aria-label="步骤列表"></ol>
+        <div class="detail" id="detail">
+          <div class="kicker" id="dKicker"></div>
+          <h4 id="dTitle"></h4>
+          <div class="body" id="dBody"></div>
+          <pre class="term" id="dCode" aria-label="命令示例"></pre>
+          <div class="why" id="dWhy"></div>
+          <div class="ctrls">
+            <button class="btn" type="button" id="prev" aria-controls="flow-panel"><span aria-hidden="true">←</span> 上一步</button>
+            <span class="counter" id="counter" aria-live="polite">步骤 1 / 5</span>
+            <button class="btn" type="button" id="pauseAnim" aria-pressed="false" aria-controls="lane">暂停动画</button>
+            <button class="btn primary" type="button" id="next" aria-controls="flow-panel">下一步 <span aria-hidden="true">→</span></button>
+          </div>
+          <p class="kbd-hint" style="margin:0">提示：焦点在演示区内时，可用 <kbd>←</kbd> <kbd>→</kbd> 切换步骤。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= WHY ================= -->
+<section id="why" aria-labelledby="h-why">
+  <div class="wrap">
+    <p class="eyebrow">03 · 为什么这么设计？</p>
+    <h2 id="h-why">ELI5 灵魂五问</h2>
+    <p class="lede">每一个“多出来的零件”，都对应一个真实踩过的坑。</p>
+    <div class="faq-tools"><button class="btn" type="button" id="faqAll" aria-pressed="false">全部展开</button></div>
+    <div class="faq" id="faq">
+      <div class="card faq-item">
+        <h3 style="margin:0"><button class="faq-q" type="button" aria-expanded="true" aria-controls="fa1" id="fq1"><span class="qn">Q1</span><span class="qt">为什么不全写进一个超长 System Prompt？</span><span class="chev" aria-hidden="true">+</span></button></h3>
+        <div class="faq-a" id="fa1" role="region" aria-labelledby="fq1">
+          <p class="short">因为一本百科全书塞进书包，孩子背不动，也找不到要的那页。</p>
+          <ul>
+            <li><b>会撑爆、会互相打架：</b>品味、坑、环境、项目规则全塞进去，越写越长、新旧规则自相矛盾，模型注意力被稀释。</li>
+            <li><b>四家各写一份会漂移：</b>Codex、AGY、pi agent、dsh 的配置格式各不相同，同一条规则复制四份，改一处忘三处。</li>
+            <li><b>engram 是“按需配餐”：</b><code>context</code> 按当前仓库、<code>--facets</code> 与 <code>read_when</code> 只挑相关笔记，默认预算 <code class="num">28000</code> 字符；一旦裁剪会显著告警并给出建议 <code>--budget</code>，绝不悄悄丢内容。</li>
+          </ul>
+        </div>
+      </div>
+      <div class="card faq-item">
+        <h3 style="margin:0"><button class="faq-q" type="button" aria-expanded="false" aria-controls="fa2" id="fq2"><span class="qn">Q2</span><span class="qt">既然有了 Skill（Prompt），为什么还要再写一个 Rust CLI？</span><span class="chev" aria-hidden="true">+</span></button></h3>
+        <div class="faq-a" id="fa2" role="region" aria-labelledby="fq2" hidden>
+          <p class="short">手册是“嘴上叮嘱”，管理员是“门口的闸机”——叮嘱会被忘，闸机不会。</p>
+          <ul>
+            <li><b>Prompt 管“该不该做、为什么”：</b>识别一句随口纠正是不是偏好、该归哪一类——这需要理解对话，只有 AI 能做。</li>
+            <li><b>CLI 管“怎么做才不出错”：</b>可读文件名与抗冲突 ID、密钥/主目录路径拦截、临时文件 + <code>sync_all</code> + <code>hard_link</code> 无覆盖原子发布、ID 唯一性校验、退出码 Fail-Closed、本机探针——这些必须<strong>每次结果一样</strong>。</li>
+            <li><b>静态二进制，人人可调：</b>约 1.5MB、零运行时依赖，任何 Harness 只要能跑 shell 就能调用，同一条命令在每家 AI 手里得到同一个结果。</li>
+          </ul>
+        </div>
+      </div>
+      <div class="card faq-item">
+        <h3 style="margin:0"><button class="faq-q" type="button" aria-expanded="false" aria-controls="fa3" id="fq3"><span class="qn">Q3</span><span class="qt">为什么 <code>SKILL.md</code> 和 <code>AGENTS.md</code> 两边都要有规则？</span><span class="chev" aria-hidden="true">+</span></button></h3>
+        <div class="faq-a" id="fa3" role="region" aria-labelledby="fq3" hidden>
+          <p class="short">一个跟着“人”走，一个贴在“房间”门口——双保险。</p>
+          <ul>
+            <li><b>全局 Skill（<code>~/.agents/skills/engram/SKILL.md</code>）：</b>跟着 AI 走。无论它在哪个代码仓里干活，都知道“有个书房可以查、可以记”。</li>
+            <li><b>Vault 桥接（<code>AGENTS.md</code>）：</b>贴在书房门口。即使某个 AI 没装 Skill，一走进书房也能看到硬边界：<code>captures</code> 不扫、根目录不 <code>git init</code>、不存密钥。</li>
+            <li><b>不重复维护：</b><code>CLAUDE.md</code> / <code>GEMINI.md</code> 只写一行 <code>@AGENTS.md</code> 垫片，三份入口指向同一份规则，不会漂移。</li>
+          </ul>
+        </div>
+      </div>
+      <div class="card faq-item">
+        <h3 style="margin:0"><button class="faq-q" type="button" aria-expanded="false" aria-controls="fa4" id="fq4"><span class="qn">Q4</span><span class="qt">为什么知识库不 <code>git init</code>，也不直接放进代码仓库？</span><span class="chev" aria-hidden="true">+</span></button></h3>
+        <div class="faq-a" id="fa4" role="region" aria-labelledby="fq4" hidden>
+          <p class="short">书房是你自己的，档案柜是公司的；书房怎么搬家，也该由你选。</p>
+          <ul>
+            <li><b>同步无关：</b>书房可能被 Google Drive、iCloud、Syncthing 或干脆不同步。根目录再套一层 Git，锁文件和冲突副本会和同步工具互相打架。对 engram 来说它只是“本机一个额外纳管的目录”。</li>
+            <li><b>隐私与归属：</b>你的审美、跨项目踩坑、主机拓扑不属于任何一个仓库；放进仓库会泄露给协作者，还要在每个仓库各抄一份。</li>
+            <li><b>代码事实不重复存：</b>能用 <code>rg</code> / <code>git log</code> 查到的，以及新开发者改代码必须知道的产品规格，都留在代码仓本身。</li>
+          </ul>
+        </div>
+      </div>
+      <div class="card faq-item">
+        <h3 style="margin:0"><button class="faq-q" type="button" aria-expanded="false" aria-controls="fa5" id="fq5"><span class="qn">Q5</span><span class="qt">Obsidian 满屏双链，会不会让 AI 一不小心把整个知识库全读进上下文？</span><span class="chev" aria-hidden="true">+</span></button></h3>
+        <div class="faq-a" id="fa5" role="region" aria-labelledby="fq5" hidden>
+          <p class="short">不会。正文里的链接是给人逛的“路标”，不是给 AI 的“传送门”。</p>
+          <ul>
+            <li><b>不递归追链：</b>普通 Markdown 链接只服务人类图谱浏览，engram 绝不顺着链接自动加载。</li>
+            <li><b>只认显式绑定：</b>上下文只通过 frontmatter 中的 <code>requires_cap</code>、<code>applies</code>、<code>visual_ref</code> 以及匹配上的 <code>read_when</code> 扩展。</li>
+            <li><b>还有预算兜底：</b>即使匹配很多，也受 <code class="num">28000</code> 字符默认预算（<code>atom_lines = 100</code>）约束，裁剪必告警；已被 <code>incorporates</code> 吸收的原子卡会被确定性抑制，不重复占位。</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ROUNDS ================= -->
+<section id="rounds" aria-labelledby="h-rounds">
+  <div class="wrap">
+    <p class="eyebrow">04 · 从早期验证到 10 轮真实实验</p>
+    <h2 id="h-rounds">Series A/B 打地基 → Series C 四轮路由实测 → <span class="mono-word">v0.1.0</span> 正式发布</h2>
+    <p class="lede">在 R4–R6（满分 30）和 Series A/B 六轮长程项目之后，<strong>Series C（v0.0.14 → v0.0.18）</strong>在同一份四项目书房上连续跑通 <strong>4 轮实机项目（含复古像素赛博风原生 macOS 聊天框 CRTChat）</strong>，并用<strong>无损对话轨迹遥测 + 三路反事实回放</strong>逐项验证“读得准、跳得对、不越权写全局”。</p>
+
+    <div class="rounds">
+      <figure class="card chart-card" style="margin:0">
+        <h3>Series B vs Series C 真实读取卫生对比</h3>
+        <p class="sub">Series C 累计 13 个真实 AGY 会话（4 个项目），逐条解析原始对话轨迹得出。</p>
+        <svg id="chart" class="chart-wait" viewBox="0 0 580 350" role="img" aria-labelledby="chartTitle chartDesc">
+          <title id="chartTitle">Series B 与 Series C 真实读取卫生对比</title>
+          <desc id="chartDesc">盲读 engram.toml 从 62.5% 降至 0%；冗余重读从 25% 降至 0%；相关 L1 按 read_when 打开率 17/17（100%）；Round 4 无关网页类 30-craft 跳过率 3/3（100%）。</desc>
+          <g font-size="13" class="m" fill="#52525B" text-anchor="end">
+            <line x1="64" y1="270" x2="560" y2="270" stroke="#18181B" stroke-width="1.2"/>
+            <line x1="64" y1="215" x2="560" y2="215" stroke="#E2DFD7"/>
+            <line x1="64" y1="160" x2="560" y2="160" stroke="#E2DFD7"/>
+            <line x1="64" y1="105" x2="560" y2="105" stroke="#E2DFD7"/>
+            <line x1="64" y1="50" x2="560" y2="50" stroke="#E2DFD7" stroke-dasharray="4 4"/>
+            <text x="54" y="274">0%</text><text x="54" y="219">25%</text><text x="54" y="164">50%</text><text x="54" y="109">75%</text><text x="54" y="54">100%</text>
+          </g>
+          <rect class="bar" x="92" y="132.5" width="76" height="137.5" rx="4" fill="#9E3B33"/>
+          <rect class="bar" x="206" y="215" width="76" height="55" rx="4" fill="#9A5B13" style="transition-delay:.1s"/>
+          <rect class="bar" x="320" y="50" width="76" height="220" rx="4" fill="#2E6F5E" style="transition-delay:.2s"/>
+          <rect class="bar" x="434" y="50" width="76" height="220" rx="4" fill="#2D4A7C" style="transition-delay:.3s"/>
+          <g class="vlab m" font-size="16" font-weight="800" text-anchor="middle">
+            <text x="130" y="122" fill="#9E3B33">62.5→0%</text>
+            <text x="244" y="205" fill="#9A5B13">25→0%</text>
+            <text x="358" y="40" fill="#2E6F5E">17/17</text>
+            <text x="472" y="40" fill="#2D4A7C">3/3</text>
+          </g>
+          <g text-anchor="middle">
+            <text x="130" y="295" font-size="13.5" font-weight="700" fill="#18181B">盲读配置</text><text x="130" y="314" font-size="12" class="m" fill="#52525B">5/8 → 0/13</text>
+            <text x="244" y="295" font-size="13.5" font-weight="700" fill="#18181B">冗余重读</text><text x="244" y="314" font-size="12" class="m" fill="#52525B">2/8 → 0/13</text>
+            <text x="358" y="295" font-size="13.5" font-weight="700" fill="#18181B">相关 L1 打开</text><text x="358" y="314" font-size="12" class="m" fill="#52525B">read_when 100%</text>
+            <text x="472" y="295" font-size="13.5" font-weight="700" fill="#18181B">无关经验跳过</text><text x="472" y="314" font-size="12" class="m" fill="#52525B">R4 网页经验</text>
+          </g>
+        </svg>
+        <p class="sub" style="margin:6px 0 0">注：新项目首轮 L0 从 Series B 的 4,110–5,657 字符压至 <strong>259 字符</strong>；打开率证明检索遵守规矩，不代表净省 token 因果证明。<code>INDEX.md</code> 供人浏览（8–9/10），AI 直接走 <code>engram context</code>。</p>
+      </figure>
+
+      <div class="rcards">
+        <article class="card rcard">
+          <span class="rbadge t-ochre">C1·2</span>
+          <div><span class="rv">Series C · 0.0.14 → 0.0.15</span><h4>叠色台 → 回执夹（首个多文件项目目录）</h4>
+            <div class="stats"><span class="good">首轮 L0 259 字</span><span class="good">verification.md</span><span>懒生成 INDEX</span><span>双语脚手架本地化</span></div></div>
+          <div class="score">9/9<small> 读取</small></div>
+        </article>
+        <article class="card rcard">
+          <span class="rbadge t-sage">C3</span>
+          <div><span class="rv">Series C · 0.0.16</span><h4>留一张（首篇自然沉淀 30-craft 经验）</h4>
+            <div class="stats"><span class="good">CSS hidden 经验</span><span class="good">· [目录] 中文化</span><span>零 --help 创建</span><span>8 轮 0 报错</span></div></div>
+          <div class="score">4/4<small> L1</small></div>
+        </article>
+        <article class="card rcard">
+          <span class="rbadge t-indigo">C4</span>
+          <div><span class="rv">Series C · 0.0.17（像素赛博风）</span><h4>CRTChat.app 原生 SwiftUI macOS 聊天框</h4>
+            <div class="stats"><span class="good">零丝印风泄漏</span><span class="good">taste-ui 10/10</span><span class="good">跳过网页经验 3/3</span><span class="bad">抓到 CORE 越权写入</span></div></div>
+          <div class="score">53/53<small> 测试</small></div>
+        </article>
+        <article class="card rcard next">
+          <span class="rbadge t-ink">0.1.0</span>
+          <div><span class="rv">engram v0.1.0 · 正式发布</span><h4>三路回放 3/3 通过 · 真实书房自举自治</h4>
+            <div class="stats"><span class="good">全局提升边界</span><span class="good">直写/暂存分流</span><span>45/45 回归通过</span><span>GitHub 自助安装</span></div></div>
+          <div class="score" style="font-size:16px">✓ 0.1.0</div>
+        </article>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer aria-labelledby="h-foot">
+  <div class="wrap">
+    <h2 id="h-foot" class="sr">图例与版本说明</h2>
+    <div class="legend" aria-label="五层颜色图例">
+      <span class="sw" style="color:#2E6F5E"><i style="background:#E5F0EB"></i><span style="color:#18181B">① 私人书房 Vault</span></span>
+      <span class="sw" style="color:#9A5B13"><i style="background:#F8F0E4"></i><span style="color:#18181B">② 钥匙串 config.toml</span></span>
+      <span class="sw" style="color:#18181B"><i style="background:#18181B"></i>③ engram CLI</span>
+      <span class="sw" style="color:#2D4A7C"><i style="background:#EAEFF7"></i><span style="color:#18181B">④ SKILL.md + AGENTS.md</span></span>
+      <span class="sw" style="color:#9E3B33"><i style="background:#F7EAE8"></i><span style="color:#18181B">⑤ 任意项目代码仓</span></span>
+    </div>
+    <div class="foot-grid">
+      <p>本页内容对应 <code>engram v0.1.0</code> 正式版（零插件 Obsidian 配置 + Agent 自助安装文档 + 真实知识库自举自治）。单个 HTML 文件，内联 CSS / SVG / 原生 JS，<strong>零外部依赖、零网络请求</strong>，可离线打开。</p>
+      <div class="meta-row" style="margin:0"><span class="tag t-ink">engram v0.1.0</span><span class="tag t-sage">0 外部依赖</span><span class="tag t-indigo">已发布 · 自治观察期</span></div>
+    </div>
+  </div>
+</footer>
+
+<!-- ================= LAYER TEMPLATES ================= -->
+<template id="L1">
+  <div class="insp-head"><span class="tag t-sage">第 ① 层 · 管存放</span><span class="real">Vault 目录（如 hive/）</span><h3>私人书房</h3></div>
+  <dl class="facts">
+    <div><dt>现实比喻</dt><dd>你自己的书房：书架按编号分区，便利贴、正式笔记、工具说明书各放各的格子；用哪家搬家公司（同步工具）搬到别的电脑都行。</dd></div>
+    <div><dt>负责什么</dt><dd>存放人类可读的 Markdown 知识：原子便利贴、个人品味、能力说明卡、排障手艺、项目 overlay。Obsidian 打开即读、即编辑。</dd></div>
+    <div><dt>绝不做什么</dt><dd class="never">根目录不 <code>git init</code>；不存密钥与本机私有绑定；不复制代码仓里 <code>rg</code> / <code>git log</code> 就能查到的事实；<code>00-inbox/captures</code> 绝不被扫描。</dd></div>
+    <div><dt>为什么不能合并</dt><dd>它是“会被同步、要给人读”的数据。并进钥匙串 → 私有路径跟着云盘跑；并进代码仓 → 个人品味泄露给协作者；并进 CLI → 人没法直接编辑。</dd></div>
+    <div><dt>磁盘路径</dt><dd><code>&lt;vault&gt;/</code>，目录名与同步方式对内核完全透明；配置在 <code>&lt;vault&gt;/engram.toml</code>（<code>version = 1</code>，不匹配按退出码 2 拒绝）。</dd></div>
+    <div><dt>谁读写它</dt><dd>人类在 Obsidian 里读写；engram CLI 通过 <code>capture</code> / <code>new</code> / <code>merge</code> / <code>bind</code> 写入，<code>context</code> / <code>inbox</code> / <code>check</code> 读取；AI 经 CLI 落盘。</dd></div>
+  </dl>
+  <div class="extra">
+    <h4>9 个编号角色分区（<code>engram.toml</code> 的 <code>[roles]</code>）</h4>
+    <ul class="folders">
+      <li><b>00-inbox/atoms</b><span>原子便利贴。<code>capture</code> 写入，ID 形如 <code>obs-YYYYMMDD-xxxxxx</code>。</span></li>
+      <li class="deny"><b>00-inbox/captures · 绝不扫</b><span>私人原始捕获。不索引、不列举、不读取，除非你亲口点名某个文件。</span></li>
+      <li><b>10-me</b><span>你本人：<code>CORE.md</code> 总锚点 + <code>taste-&lt;slug&gt;.md</code> 品味笔记。</span></li>
+      <li><b>20-env</b><span>能力说明卡 <code>&lt;slug&gt;.md</code>：描述工具 / 环境是什么，不含本机私有绑定。</span></li>
+      <li><b>30-craft</b><span>验证过的多步排障手艺（playbook）。</span></li>
+      <li><b>40-projects</b><span>代码仓 / 基础设施的被动 overlay，由 <code>bind</code> 写入。</span></li>
+      <li><b>50-workbench</b><span>工作台：进行中的草稿与待审材料。</span></li>
+      <li><b>90-archive</b><span>归档，跳过索引；<code>incorporates</code> / <code>supersedes</code> 仍可指向已归档 ID。</span></li>
+      <li><b>99-assets</b><span>图片等资产，例如 <code>visual_ref</code> 参考截图（须在书房内、避开 captures）。</span></li>
+    </ul>
+    <h4>几条关键约定</h4>
+    <ul class="plain">
+      <li><strong><code>10-me/</code> 与 <code>20-env/</code> 有章法槽位（启发自 OpenClaw / Hermes）：</strong>规定核心槽位（<code>CORE.md</code> ≤60 行/2400 字、<code>local-machine.md</code>、<code>toolchains.md</code>、<code>remote-hosts.md</code>）和按需扩展条目（<code>taste-*.md</code>、<code>habits-*.md</code>、<code>&lt;capability&gt;.md</code>），有真实证据才建，绝不造空占位文件。</li>
+      <li><strong>路由级元数据契约：</strong>文件名用稳定主题名词（如 <code>local-machine.md</code>）；<code>summary</code> 只写短标题（推荐 ≤80、上限 100 字，不塞规则摘要）；可路由文档必填 <code>read_when</code> 触发条件与排除边界；<code>facets</code> 只作排序信号、绝不隐藏文档。</li>
+      <li><strong>条目在前的 <code>INDEX.md</code> 路由：</strong>根目录与 4 个一级目录自带 <code>INDEX.md</code>（多文件项目目录懒生成，中文显示 <code>· [目录]</code>），链接永远排在最前，槽位和维护提示退到页尾。</li>
+      <li><strong>混合 L0/L1 渐进披露：</strong>默认先给 L0（<code>CORE</code> + 匹配项目 <code>README</code> + <code>requires_cap</code> + 受限原子卡 ≤10/30%），其余进 L1 <code>Available to Read</code> 并展示 <code>read_when</code>；普通正文链接仍只供人类逛图谱，绝不递归加载。</li>
+      <li><strong>文档语言按读者拆分：</strong>个人书房语言（<code>global_doc_language</code>）管全部书房笔记与生成标题；每个代码仓的文档语言单独确认；产品 UI 语言独立。</li>
+    </ul>
+  </div>
+</template>
+
+<template id="L2">
+  <div class="insp-head"><span class="tag t-ochre">第 ② 层 · 管本机</span><span class="real">~/.config/engram/config.toml</span><h3>这台电脑的钥匙串</h3></div>
+  <dl class="facts">
+    <div><dt>现实比喻</dt><dd>挂在这台电脑上的钥匙串：钥匙只配这台机器的锁。你不会把家门钥匙复印后塞进每个快递箱寄到所有房子。</dd></div>
+    <div><dt>负责什么</dt><dd>记录“本机的书房在哪”（<code>[vaults]</code>、<code>default_vault</code>）以及“某个能力在本机怎么用、怎么验”（<code>[capabilities.&lt;id&gt;]</code> 的 <code>description</code> / <code>probe</code> / <code>host</code>）。</dd></div>
+    <div><dt>绝不做什么</dt><dd class="never">绝不放进同步书房；输出到上下文或自检时，含 <code>secret</code> / <code>token</code> / <code>password</code> / <code>api_key</code> / <code>credential</code> / <code>private_key</code> / <code>auth</code> 的键一律自动脱敏。</dd></div>
+    <div><dt>为什么不能合并</dt><dd>书房会被 Google Drive / iCloud / Syncthing 同步到每台电脑。若把主力机的路径和主机名写进去，出差本上的 AI 会把它当真、照着不存在的路径瞎跑；密钥更会被上传到云端。书房只写抽象的 <code>20-env/</code> 能力卡，具体绑定留在本机。</dd></div>
+    <div><dt>磁盘路径</dt><dd>查找顺序：<code>--config</code> &gt; <code>$ENGRAM_CONFIG</code> &gt; <code>$HOME/.config/engram/config.toml</code>。书房解析：<code>--vault</code> &gt; <code>$ENGRAM_VAULT</code> &gt; <code>default_vault</code>。</dd></div>
+    <div><dt>谁读写它</dt><dd>人类手动编辑（<code>init</code> 会打印配置提示）；engram CLI 只读：<code>context</code> / <code>doctor</code> 解析它，<code>--probe</code> 执行其中的探针命令。</dd></div>
+  </dl>
+  <div class="extra">
+    <h4>示意片段（仅存本机，不进书房）</h4>
+<pre class="term"><span class="c-cm"># ~/.config/engram/config.toml —— 字段示意</span>
+default_vault = <span class="c-ok">"hive"</span>
+
+<span class="c-cmd">[vaults.hive]</span>
+path = <span class="c-ok">"/path/to/hive"</span>
+
+<span class="c-cmd">[capabilities.cua-driver]</span>
+description = <span class="c-ok">"macOS GUI 自动化驱动"</span>
+probe       = <span class="c-ok">"cua-driver --version"</span>
+host        = <span class="c-ok">"studio-mac"</span>
+api_token   = <span class="c-err">"••••••"</span>  <span class="c-cm"># 输出时自动脱敏</span></pre>
+    <h4>为什么“同步无关”的工具更要把绑定留在外面？</h4>
+    <ul class="plain">
+      <li>engram 不知道、也不关心你用哪家同步——所以它<strong>不能假设</strong>同步盘是私密的。</li>
+      <li>同一个能力 <code>cua-driver</code>：书房里的 <code>20-env/cua-driver.md</code> 说明“它是什么”，每台电脑的钥匙串说明“在我这儿怎么调”。</li>
+      <li>缺钥匙 = 本机没这能力 → <code>--strict-caps</code> 直接 <code>exit 4</code>，见场景 C。</li>
+    </ul>
+  </div>
+</template>
+
+<template id="L3">
+  <div class="insp-head"><span class="tag t-ink">第 ③ 层 · 管执行</span><span class="real">engram · 静态 Rust CLI v0.1.0 · 约 1.5MB</span><h3>铁面图书管理员</h3></div>
+  <dl class="facts">
+    <div><dt>现实比喻</dt><dd>铁面无私的图书管理员：不看面子只看规章——登记编号、查违禁品、按借阅额度配书，缺证件就不放行。</dd></div>
+    <div><dt>负责什么</dt><dd>所有必须“每次都一样”的动作：可读文件名与抗冲突 ID、隐私门禁、原子发布、按预算挑选上下文、校验链接与 frontmatter、执行本机探针、给出明确退出码。</dd></div>
+    <div><dt>绝不做什么</dt><dd class="never">不替 AI 判断“这句话该不该记”；默认不覆盖既有文件（仅显式 <code>new --force</code> / <code>bind --force</code> 允许覆盖，且 <code>bind --force</code> 会发出 stderr 告警）、不跟随符号链接；<code>bind</code> 绝不修改 <code>--cwd</code> 代码仓；不顺着正文链接递归加载。</dd></div>
+    <div><dt>为什么不能合并</dt><dd>Prompt 是软约束，会忘、会理解偏；把规章写成代码，四家 Harness 才会得到同一个结果。并进 Skill → 没有门禁；并进书房 → 数据与执行混在一起、无法审计。</dd></div>
+    <div><dt>磁盘路径</dt><dd><code>PATH</code> 中的单个静态二进制 <code>engram</code>，零运行时依赖，换电脑拷过去即可用。</dd></div>
+    <div><dt>谁读写它</dt><dd>Codex / AGY / pi agent / dsh 通过 shell 调用，人也可以直接用。它读写书房，只读钥匙串。</dd></div>
+  </dl>
+  <div class="extra">
+    <h4>全部 10 个子命令（一句话职责）</h4>
+    <ul class="cmds">
+      <li><code>init</code><br>开一间新书房：9 个分区 + 根与 4 个域 <code>INDEX.md</code> + <code>engram.toml</code> + <code>AGENTS.md</code>，绝不覆盖已有文件。</li>
+      <li><code>context</code><br>混合 L0/L1 配料：L0 给必读项，L1 列 <code>Available to Read</code>（含 <code>read_when</code>）；支持 <code>--require</code>、<code>--probe --strict-caps</code>。</li>
+      <li><code>capture</code><br>记一张便利贴：可读文件名 + 隐私门禁 + 无覆盖原子发布，打印 <code>engram-ref:</code>。</li>
+      <li><code>inbox</code><br>只读看板：同一 (scope, category) 攒够 ≥3 张即标 <code>[READY_TO_DISTILL]</code> 并给出建议命令。</li>
+      <li><code>new</code><br>一步写出策展文档（无 slug 亦可 <code>new core</code>；<code>taste|capability|craft|note</code> 必填 <code>--read-when</code>），自动同步 <code>INDEX.md</code>。</li>
+      <li><code>merge</code><br>往已有文档无损追加，合并去重相对链接与 <code>incorporates</code>，保留人工正文并同步索引。</li>
+      <li><code>bind</code><br>为代码仓或基础设施在 <code>40-projects/</code> 写被动 overlay，绝不碰仓库本身，自动同步索引。</li>
+      <li><code>index</code><br>同步受管 <code>INDEX.md</code> 区块（条目在前、维护提示在后），未改动脚手架按语言安全升级，手改字节完整保留。</li>
+      <li><code>check</code><br>全身体检：分区、frontmatter、<code>read_when</code>、<code>summary ≤ 100</code>、<code>CORE</code> 预算、<code>INDEX.md</code> 漂移、链接与密钥。</li>
+      <li><code>doctor</code><br>本机诊断：配置、Skill 安装、未绑定能力、待蒸馏数量、可选探针结果。</li>
+    </ul>
+    <h4>全部 5 个退出码</h4>
+    <ul class="exits">
+      <li><span class="code t-sage">0</span><span class="txt">成功<small>非 <code>--strict</code> 模式允许 warning</small></span></li>
+      <li><span class="code t-ochre">1</span><span class="txt">校验 / 门禁拦截<small>校验错误、写入安全门禁（如密钥）或运行时错误</small></span></li>
+      <li><span class="code t-indigo">2</span><span class="txt">参数 / 配置 / 项目错误<small>参数错、配置或书房解析失败、<code>engram.toml</code> 版本不支持、<code>--project</code> 未找到或有歧义</small></span></li>
+      <li><span class="code t-terra">3</span><span class="txt">缺必需回执 <code>MISSING_REQUIRED_RECORD</code><small><code>--require</code> 的记录既没加载、也没被已加载文档 <code>incorporates</code> 涵盖</small></span></li>
+      <li><span class="code t-terra">4</span><span class="txt">缺本机能力或探针失败 · Fail-Closed<small><code>--strict-caps</code> 下 <code>UNRESOLVED_CAPABILITY</code> / <code>PROBE_FAILED</code>；与 3 同时出现时优先返回 3</small></span></li>
+    </ul>
+    <h4>v0.1.0 关键保护与三方边界</h4>
+    <ul class="plain">
+      <li><strong>全局提升边界（0.0.18）：</strong>单项目纠偏默认留在 <code>40-projects/&lt;slug&gt;/</code>，绝不未经确认写入 <code>CORE.md</code>、<code>taste-*.md</code> 或 <code>20-env/*</code>；即使多项目复发也只可提议，绝不等于授权。</li>
+      <li><strong>做减法 · 删除伪语义冲突检测：</strong>保留 JSON <code>conflicts: []</code> 兼容字段；<code>conflicts=0</code> / <code>check=0</code> / <code>inbox=0</code> <strong>只代表结构合规，不代表自然语言零矛盾</strong>。</li>
+      <li><strong>三方职责边界：</strong><strong>CLI</strong> 管确定性门禁、索引同步、预算、纯链接与退出码；<strong>Agent</strong> 管规划前偏好协调、选择性经验沉淀与证据有界写读；<strong>人类（Obsidian）</strong>拥有最终裁量权。</li>
+      <li><strong>优雅退场 <code>status: archived</code>：</strong>直接改 YAML 即可退场过时或仅属代码仓的旧卡片——<code>context</code> 跳过、<code>inbox</code> 不计、<code>check</code> 仍校验链接，保留历史不默认删文件。</li>
+      <li><strong><code>PROBE_OK</code> 与 <code>PORTABLE_ONLY</code>：</strong><code>PROBE_OK</code> 只代表探针命令退出码为 0；<code>requires_local: false</code> 的纯文档能力在<strong>未绑定本机</strong>时标 <code>PORTABLE_ONLY</code> 不触发 <code>exit 4</code>（若本机已绑定且探针失败，仍会按 <code>PROBE_FAILED</code> 退出 4）。</li>
+    </ul>
+  </div>
+</template>
+
+<template id="L4">
+  <div class="insp-head"><span class="tag t-indigo">第 ④ 层 · 管判断</span><span class="real">SKILL.md + AGENTS.md</span><h3>给 AI 看的工作手册</h3></div>
+  <dl class="facts">
+    <div><dt>现实比喻</dt><dd>贴在新员工工位上的工作手册：什么时候该记笔记、记到哪本、跟客户说话别满嘴内部黑话。</dd></div>
+    <div><dt>负责什么</dt><dd>教 AI 做“需要理解”的判断：隐式记忆识别（随口一句“别这样”也是信号）、必记触发、选对子命令与文件名、给人回话时零管道。</dd></div>
+    <div><dt>绝不做什么</dt><dd class="never">不自己当门禁（交给 CLI）；不保存知识本体；不读 <code>captures</code>；不顺着正文链接扩展上下文。</dd></div>
+    <div><dt>为什么不能合并</dt><dd>CLI 听不懂对话，判断不了一句话是不是偏好；手册保证不了确定性。一个管“想”，一个管“做”，缺一不可。</dd></div>
+    <div><dt>磁盘路径</dt><dd>全局 Skill：<code>~/.agents/skills/engram/SKILL.md</code>；书房桥接：<code>&lt;vault&gt;/AGENTS.md</code> + <code>CLAUDE.md</code> / <code>GEMINI.md</code>（内容只有 <code>@AGENTS.md</code>）。</dd></div>
+    <div><dt>谁读写它</dt><dd>各家 Harness 读取；人类 / 维护者编写；<code>init</code> 生成书房桥接文件。</dd></div>
+  </dl>
+  <div class="extra">
+    <h4>核心写入准则：5 行陌生开发者判定法</h4>
+    <ul class="plain">
+      <li><strong>① 陌生开发者测试：</strong>从未见过所有者的同事为了正确修改该项目，是否<strong>必须</strong>知道它？是 → <strong>进代码仓</strong>。</li>
+      <li><strong>② 跨工具复用测试：</strong>否则，记下来能否避免所有者在 Codex / AGY / pi / dsh 间重复说明？是 → <strong>进书房</strong>；否 → 跳过。</li>
+      <li><strong>③ 按含义分抽屉：</strong><code>10-me/</code> 个人偏好 · <code>20-env/</code> 本机环境 · <code>30-craft/</code> 通用避坑 · <code>40-projects/&lt;slug&gt;/</code> 项目个人视图。</li>
+      <li><strong>④ <code>global</code> 反事实测试：</strong>换一个无关项目仍成立且值得默认加载吗？否则不要用 <code>global</code>。</li>
+      <li><strong>⑤ 规划前协调 + 证据有界 + 内联限制：</strong>开工前先对比当前任务与召回的审美/环境/经验，冲突时按当前项目走且不覆盖全局；“兼容某接口”旁必须直接写明验证范围（如“仅回环假服务，云端未验”）。</li>
+      <li><strong>⑥ 选择性 <code>30-craft/</code> 沉淀（无配额）：</strong>只在“已验证修复 + 非显而易见的故障机制 + 跨项目可复用 + 写明适用边界”时记录；否则静默跳过。</li>
+      <li><strong>⑦ 全局提升边界 &amp; 写路径分流：</strong>单项目纠偏留在当前项目（重复现象只可提议，绝不等于推广授权）；高确定性事实直写正式笔记，弱信号与交接回执才走 <code>capture</code> → <code>inbox</code>。</li>
+    </ul>
+    <h4><code>engram new</code> 精确文件名（支持二级拆分）</h4>
+    <table class="ftable">
+      <thead><tr><th scope="col">类型</th><th scope="col">落盘位置</th></tr></thead>
+      <tbody>
+        <tr><td><code>core</code></td><td><code>10-me/CORE.md</code>（≤60 行 / 2400 字，可省略 slug）</td></tr>
+        <tr><td><code>taste</code></td><td><code>10-me/taste-&lt;slug&gt;.md</code> 或 <code>&lt;domain&gt;/&lt;topic&gt;.md</code>（必填 <code>--read-when</code>）</td></tr>
+        <tr><td><code>capability</code></td><td><code>20-env/&lt;slug&gt;.md</code> 或 <code>&lt;domain&gt;/&lt;topic&gt;.md</code>（必填 <code>--read-when</code>）</td></tr>
+        <tr><td><code>craft</code></td><td><code>30-craft/&lt;slug&gt;.md</code> 或 <code>&lt;domain&gt;/&lt;topic&gt;.md</code>（必填 <code>--read-when</code>）</td></tr>
+        <tr><td><code>note</code></td><td><code>40-projects/&lt;slug&gt;/&lt;topic&gt;.md</code>（必填 <code>--read-when</code>；<code>--facets</code> 可选）</td></tr>
+      </tbody>
+    </table>
+    <h4>零管道人类回复规则（Zero-Plumbing）</h4>
+    <div class="vs">
+      <div class="no"><b>✕</b>“已执行 check --strict，budget 28000，obs-20261226-k3x9q2 已 distilled，conflicts 0。”</div>
+      <div class="yes"><b>✓</b>“已把新的审美规则整理进你的 Obsidian 笔记，并和相关笔记加好了互相链接。”</div>
+    </div>
+    <p style="color:var(--slate);margin:10px 0 0">内部命令、预算数字、<code>obs-…</code> ID 只在跨 Harness 交接或你明确要求时出现。</p>
+  </div>
+</template>
+
+<template id="L5">
+  <div class="insp-head"><span class="tag t-terra">第 ⑤ 层 · 管团队</span><span class="real">任意项目代码仓库（与治理工具互不感知）</span><h3>公司项目档案柜</h3></div>
+  <dl class="facts">
+    <div><dt>现实比喻</dt><dd>公司的项目档案柜：属于团队、跟着项目走，谁来接手都能直接翻阅，不需要你的私人书房，也不关心你用哪套仓库管理工具。</dd></div>
+    <div><dt>负责什么</dt><dd>代码、测试、已接受的产品规格与项目架构约束——遵循该仓库自己的目录约定与文档语言（与书房的语言及元数据完全独立）。</dd></div>
+    <div><dt>绝不做什么</dt><dd class="never">不存个人品味与主机拓扑；不要求协作者安装 engram；不被 engram 改写（<code>bind</code> 只写书房侧）。</dd></div>
+    <div><dt>为什么不能合并</dt><dd>仓库是共享的、要给没装 engram 的同事用；书房是私人的、跨项目的。两者互不感知、互不影响——即使不用任何书房工具，陌生同事也能无损接手仓库。</dd></div>
+    <div><dt>磁盘路径</dt><dd><code>&lt;repo&gt;/</code>（按仓库自身约定组织）；书房这一侧只有 <code>40-projects/&lt;slug&gt;/</code> 下的被动 overlay。</dd></div>
+    <div><dt>谁读写它</dt><dd>团队成员与任意 AI，使用该仓库自身选择的流程与工具（纯 Git 或任意治理方案均可）。</dd></div>
+  </dl>
+  <div class="extra">
+    <h4>陌生开发者判定准则（两步分流）</h4>
+    <div class="cls">
+      <div><span>新开发者改代码<strong>必须知道</strong>的信息</span><span class="arrow">→</span><span><span class="tag t-terra">项目代码仓库（遵循仓内约定）</span></span></div>
+      <div><span>只为避免所有者跨工具重复说明的经验与偏好</span><span class="arrow">→</span><span><span class="tag t-sage">engram 书房（10 / 20 / 30 / 40）</span></span></div>
+      <div><span>会话中的临时观察（待筛选/蒸馏或归档）</span><span class="arrow">→</span><span><span class="tag t-indigo">00-inbox/atoms/ → 蒸馏或 status: archived</span></span></div>
+    </div>
+    <h4>独立接手测试</h4>
+    <ul class="plain">
+      <li>新同事没有 engram、没有你的书房：clone 仓库 → 按仓库自己的文档与测试工作 → 可以完整接手。</li>
+      <li>你的私人偏好不会混进他的上下文；他的仓库也不会被你的书房改写；engram 也不依赖任何特定仓库治理工具。</li>
+    </ul>
+  </div>
+</template>
+
+<script>
+(function(){
+  'use strict';
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------------- Architecture inspector ---------------- */
+  var inspector = document.getElementById('inspector');
+  var layerEls = Array.prototype.slice.call(document.querySelectorAll('[data-layer]'));
+  function selectLayer(n){
+    layerEls.forEach(function(el){ el.setAttribute('aria-pressed', el.getAttribute('data-layer') === String(n) ? 'true' : 'false'); });
+    var tpl = document.getElementById('L' + n);
+    inspector.innerHTML = '';
+    inspector.appendChild(tpl.content.cloneNode(true));
+  }
+  layerEls.forEach(function(el){
+    el.addEventListener('click', function(){ selectLayer(el.getAttribute('data-layer')); });
+    if (el.tagName.toLowerCase() === 'g') {
+      el.addEventListener('keydown', function(e){
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); selectLayer(el.getAttribute('data-layer')); }
+      });
+    }
+  });
+  selectLayer(1);
+
+  /* ---------------- Flows ---------------- */
+  var COLORS = {
+    sage:  ['#2E6F5E', '#E5F0EB'],
+    indigo:['#2D4A7C', '#EAEFF7'],
+    terra: ['#9E3B33', '#F7EAE8']
+  };
+  var P = '<span class="c-p">$ </span>';
+  function cmd(s){ return P + s.replace(/^engram/, '<span class="c-cmd">engram</span>').replace(/(\s)(--[a-z-]+)/g, '$1<span class="c-f">$2</span>'); }
+
+  var FLOWS = {
+    a: {
+      title: '场景 A：日常吐槽 → 原子便利贴 → 互联 Obsidian 正式文档',
+      sub: '五步把一句随口纠正，变成人 3 个月后还读得懂的笔记',
+      color: 'sage',
+      actors: [['你','人类'],['AI 助手','任意 Harness'],['engram','Rust CLI'],['书房','Vault'],['Obsidian','人类浏览']],
+      steps: [
+        { t:'自然语言纠偏', on:[0,1],
+          body:'<p>你随口说：“又是霓虹渐变？我喜欢纸感暖色、细线扁平卡片。”</p><p>手册（Skill）教过 AI：<strong>这是一条隐式记忆</strong>——属于 <code>taste</code>，权威等级是 <code>user-confirmed</code>，不用你说“请记下来”。</p>',
+          code:'<span class="c-cm"># 没有命令——这一步发生在 AI 的“理解”里</span>\n你：  别再用霓虹渐变了，我喜欢纸感暖色 + 1px 细线卡片。\nAI： （识别：category=taste · authority=user-confirmed · scope=global）',
+          why:'判断“该不该记”需要理解语言，所以属于第 ④ 层手册，而不是 CLI。' },
+        { t:'capture 落盘便利贴', on:[1,2,3],
+          body:'<p>AI 调用 <code>capture</code>。图书管理员自动生成<strong>人能读的文件名</strong>，补齐标题与 <code>## Related</code>。</p><p>落盘前过<strong>隐私门禁</strong>：常见密钥模式、硬编码用户主目录路径、越界或私有的 <code>visual_ref</code> 一律拦截（只指出字段，不回显明文）。随后用临时文件 + <code>hard_link</code> 无覆盖原子发布。</p>',
+          code: cmd('engram capture --category taste --authority user-confirmed \\\n    --scope global --slug no-neon-gradient --facets ui \\\n    --summary "界面禁用霓虹渐变，偏好暖纸色细线扁平卡片"') + '\n<span class="c-ok">✓</span> 00-inbox/atoms/2026-12-26-taste-no-neon-gradient-k3x9q2.md\nengram-ref: obs-20261226-k3x9q2',
+          why:'文件名形如 YYYY-MM-DD-<category>-<slug>-<6char>.md：人在 Obsidian 里一眼就知道是什么，ID 又足够抗冲突。' },
+        { t:'inbox 发现可蒸馏簇', on:[3,2,1],
+          body:'<p>几天里你又纠正了两次类似的审美。<code>inbox</code> 是只读看板：按 <code>(scope, category)</code> 分组，<strong>达到 ≥3 条</strong>就标记 <code>[READY_TO_DISTILL]</code>，并附上建议命令。</p><p>如果是 <code>global / pitfall</code> 这种簇，它只建议归入 <code>craft</code> 手艺文档。</p>',
+          code: cmd('engram inbox') + '\n<span class="c-ok">[READY_TO_DISTILL]</span> global / taste · 3 atoms\n  obs-20261215-z1y7t0  obs-20261220-p8m2c4  obs-20261226-k3x9q2\n  <span class="c-cm">→ 建议：engram new taste ui-aesthetic --incorporates …</span>',
+          why:'看板只读、不自动改文件：蒸馏要写出完整的人类正文，交给 AI 认真写，而不是机器拼接。' },
+        { t:'new / merge 写完整笔记', on:[1,2,3],
+          body:'<p>AI 用 <code>new</code> 一步写出完整的策展文档（背景、规则、反例、相关链接），并用 <code>incorporates:</code> 声明吸收了哪 3 张便利贴。</p><p>以后若已有这篇笔记，就用 <code>merge</code> 无损追加：保留人工正文与 frontmatter，合并去重链接与 <code>incorporates</code>。</p>',
+          code: cmd('engram new taste ui-aesthetic --facets ui \\\n    --summary "暖纸色、1px 细线、禁霓虹与阴影堆叠" \\\n    --incorporates obs-20261215-z1y7t0,obs-20261220-p8m2c4,obs-20261226-k3x9q2 \\\n    --body-file /tmp/ui-aesthetic.md') + '\n<span class="c-ok">✓</span> 10-me/taste-ui-aesthetic.md',
+          why:'incorporates 让被吸收的便利贴在 context 中被确定性抑制——同一条规则不会出现两次，乱序同步也不怕。' },
+        { t:'Obsidian 图谱畅游', on:[3,4],
+          body:'<p>你在 Obsidian 里打开 Graph View：新笔记通过相对链接连向 <code>CORE.md</code> 和相关手艺文档，一张互联的网。</p><p>但 AI <strong>绝不递归爬链接</strong>：它只经 frontmatter 的 <code>requires_cap</code> / <code>applies</code> / <code>visual_ref</code> 与匹配的 <code>read_when</code> 扩展，上下文不会被撑爆。</p>',
+          code:'<span class="c-cm"># 人看到的</span>\n10-me/taste-ui-aesthetic.md ──→ 10-me/CORE.md\n                            └─→ 30-craft/visual-qa-checklist.md\n<span class="c-cm"># AI 拿到的：只有被显式绑定 / read_when 匹配的那几篇，且受 28000 字符预算约束</span>',
+          why:'链接是给人的路标，不是给 AI 的传送门。' }
+      ]
+    },
+    b: {
+      title: '场景 B：跨 Harness 审美复核（例 2）',
+      sub: 'AGY 定下的审美，Codex 零翻文件就能精准复核',
+      color: 'indigo',
+      actors: [['AGY','写网页'],['engram','Rust CLI'],['书房','Vault'],['Codex','gpt-6-astra'],['代码仓','任意工具']],
+      steps: [
+        { t:'AGY 写网页 · 沟通审美', on:[0],
+          body:'<p>你在 AGY 里做一个网页，来回沟通了审美：<strong>1px 细线卡片、禁阴影堆叠、徽章对比度 ≥ 4.5:1</strong>，并给了一张参考截图。</p>',
+          code:'你：   卡片用 1px 细线，别堆阴影；徽章要过 AA。\n      参考图放在 99-assets/ref-card.png\nAGY： 收到，这是可复用的审美规则 → 记成卡片。',
+          why:'规则只在 AGY 的聊天记录里时，别的 Harness 永远看不到。' },
+        { t:'落盘原子卡 · 给出 engram-ref', on:[0,1,2],
+          body:'<p>AGY 调 <code>capture</code> 把规则落成原子卡，并在卡片里通过 <code>visual_ref</code> 引用书房内 <code>99-assets/</code> 的参考截图（必须在书房内、避开 captures，否则被拦截）。</p><p>CLI 打印一行 <code>engram-ref:</code>——这是交接用的“取件码”。</p>',
+          code: cmd('engram capture --category taste --authority user-confirmed \\\n    --scope repo:landing-site --slug hairline-cards --facets ui,review \\\n    --visual-ref 99-assets/ref-card.png \\\n    --summary "卡片 1px 细线、禁阴影堆叠、徽章对比度 ≥4.5:1"') + '\n<span class="c-ok">✓</span> 00-inbox/atoms/2026-12-26-taste-hairline-cards-7f2kq1.md\nengram-ref: obs-20261226-7f2kq1',
+          why:'取件码让交接只传一个 ID，而不是倾倒整段聊天记录。' },
+        { t:'只交接一行取件码', on:[0,3],
+          body:'<p>AGY 把审查任务交给 Codex（<code>gpt-6-astra</code>），只附上：目标文件、diff 范围和 <code>engram-ref: obs-20261226-7f2kq1</code>。</p><p><strong>不转发</strong>聊天全文，也不转发 AGY 自己“我觉得已经没问题了”的结论——审查者保持独立。</p>',
+          code:'<span class="c-cm"># 交接包（最小上下文）</span>\n目标：  审查 src/components/Card.tsx 的视觉实现\n范围：  当前分支相对 main 的 diff\n规则：  engram-ref: obs-20261226-7f2kq1',
+          why:'最小上下文 = 审查者不被作者的主观判断“带节奏”。' },
+        { t:'context --require 精准取规', on:[3,1,2],
+          body:'<p>Codex 调 <code>context --require</code>：完整规则 + 参考图尺寸（CLI 读 PNG 头信息）一次到手，<strong>不用自己翻文件夹</strong>。</p><p>若这张卡没加载、也没被已加载文档 <code>incorporates</code> 涵盖 → <code>exit 3</code> <code>MISSING_REQUIRED_RECORD</code>，绝不假装拿到了。</p><p>Codex 据此精准审出两处缺陷。</p>',
+          code: cmd('engram context --cwd . --facets ui,review --require obs-20261226-7f2kq1') + '\n<span class="c-ok">✓</span> required obs-20261226-7f2kq1 loaded\n  visual_ref 99-assets/ref-card.png · 1440×900 px\n<span class="c-cm"># Codex 审查结论</span>\n<span class="c-err">✕</span> Card 叠了 3 层 box-shadow → 违反“禁阴影堆叠”\n<span class="c-err">✕</span> 徽章文字对比度 3.9:1 → 低于 4.5:1',
+          why:'--require 把“我以为它看到了”变成“CLI 证明它看到了”。' },
+        { t:'定稿沉淀回代码仓', on:[3,4],
+          body:'<p>修好、你点头后，这条已接受的<strong>产品 UI 规格</strong>按该仓库自己的文档约定写回代码仓。</p><p>你的跨项目审美偏好仍留在书房；没装 engram 的同事读仓库就能照着做，两者互不感知。</p>',
+          code:'<span class="c-cm"># 陌生开发者判定分流</span>\n个人审美（跨项目）         → 书房 10-me/taste-ui-aesthetic.md\n新同事改代码必须知道的规格 → 代码仓库（按该仓库自身约定）\n会话中的观察               → 00-inbox/atoms/ → 蒸馏或 status: archived',
+          why:'产品规格属于团队与代码，个人品味属于你——各回各家。' }
+      ]
+    },
+    c: {
+      title: '场景 C：换电脑防瞎猜 Fail-Closed（例 1）',
+      sub: '本机没有的能力，宁可喊停，也不猜一个替代环境',
+      color: 'terra',
+      actors: [['项目','Overlay'],['engram','Rust CLI'],['钥匙串','config.toml'],['探针','probe'],['判定','exit code']],
+      steps: [
+        { t:'项目声明需要本机能力', on:[0,1],
+          body:'<p>某个项目的 overlay 写着 <code>requires_cap: [cua-driver]</code>，而书房里的 <code>20-env/cua-driver.md</code> 标注 <code>requires_local: true</code>——意思是“必须这台机器真的装好、配好”。</p>',
+          code:'<span class="c-cm"># 40-projects/landing-site.md（frontmatter 片段）</span>\nrequires_cap: [cua-driver, design-tokens]\n<span class="c-cm"># 20-env/cua-driver.md   → requires_local: true</span>\n<span class="c-cm"># 20-env/design-tokens.md → requires_local: false（纯文档）</span>',
+          why:'书房只说“需要什么能力”，不说“在哪台机器的哪个路径”。' },
+        { t:'主力机：PROBE_OK 放行', on:[1,2,3,4],
+          body:'<p>主力机的钥匙串里有 <code>[capabilities.cua-driver]</code> 及其 <code>probe</code>。CLI 执行探针，退出码为 0 → <code>PROBE_OK</code>，整体 <code>exit 0</code>。</p><p>注意：<code>PROBE_OK</code> <strong>只代表探针命令的退出码</strong>，不夸大为“功能全对”。</p>',
+          code: cmd('engram context --cwd . --probe --strict-caps') + '\n  cua-driver     <span class="c-ok">PROBE_OK</span>       <span class="c-cm">(probe exit 0)</span>\n  design-tokens  PORTABLE_ONLY\n<span class="c-ok">exit 0</span>',
+          why:'放行的依据是本机真实的探针结果，而不是“上次在别的电脑上好使”。' },
+        { t:'出差本：exit 4 直接喊停', on:[1,2,4],
+          body:'<p>出差笔记本上同样的书房（已同步），但钥匙串里<strong>没有</strong> <code>cua-driver</code> 绑定。</p><p><code>--strict-caps</code> 报 <code>UNRESOLVED_CAPABILITY</code> → <code>exit 4</code>。AI 停下来告诉你缺什么，<strong>不会</strong>自作主张换一个“差不多”的工具继续跑。</p>',
+          code: cmd('engram context --cwd . --strict-caps') + '\n  cua-driver     <span class="c-err">UNRESOLVED_CAPABILITY</span>  <span class="c-cm">(本机无 [capabilities.cua-driver])</span>\n<span class="c-err">exit 4 · Fail-Closed</span>',
+          why:'瞎猜替代环境的代价，往往比停下来问一句大得多。' },
+        { t:'纯文档能力：PORTABLE_ONLY 不误拦', on:[1,4],
+          body:'<p><code>design-tokens</code> 是 <code>requires_local: false</code> 的纯文档能力（比如一份设计 token 说明），任何机器读文档就够了。</p><p>它在出差本上未绑定时只标 <code>PORTABLE_ONLY</code>，<strong>不会</strong>触发 <code>exit 4</code>。</p>',
+          code:'  design-tokens  PORTABLE_ONLY  <span class="c-cm">(requires_local: false · 不触发失败)</span>',
+          why:'Fail-Closed 只针对真正依赖本机的能力，不把纯文档也一起拦下。' },
+        { t:'优先级与修复', on:[2,1,4],
+          body:'<p>如果同时缺 <code>--require</code> 的必需记录和本机能力，<strong>优先返回 <code>3</code></strong>（先确认规则齐全，再谈环境）。</p><p>修复方式：在出差本的钥匙串补上 <code>[capabilities.cua-driver]</code>，再用 <code>doctor --probe</code> 复查 <code>unbound_local_capabilities</code>。</p>',
+          code: cmd('engram doctor --probe --strict-caps') + '\n  unbound_local_capabilities: <span class="c-ok">[]</span>\n  cua-driver     <span class="c-ok">PROBE_OK</span>\n<span class="c-ok">exit 0</span>',
+          why:'退出码优先级明确：3（缺规则）> 4（缺环境）。' }
+      ]
+    }
+  };
+
+  var panel = document.getElementById('flow-panel');
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
+  var stepsOl = document.getElementById('steps');
+  var nodes = Array.prototype.slice.call(document.querySelectorAll('#lane .node'));
+  var seg = document.getElementById('seg');
+  var packet = document.getElementById('packet');
+  var X = [72,196,320,444,568];
+  var cur = { key:'a', i:0 }, anim = null;
+
+  function renderFlow(key){
+    var f = FLOWS[key];
+    cur.key = key; cur.i = 0;
+    var c = COLORS[f.color];
+    panel.style.setProperty('--acc', c[0]);
+    panel.style.setProperty('--acc-t', c[1]);
+    document.getElementById('flowTitle').textContent = f.title;
+    document.getElementById('flowSub').textContent = f.sub;
+    nodes.forEach(function(n, idx){
+      n.querySelector('.lab').textContent = f.actors[idx][0];
+      n.querySelector('.sub').textContent = f.actors[idx][1];
+    });
+    stepsOl.innerHTML = '';
+    f.steps.forEach(function(s, idx){
+      var li = document.createElement('li');
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'step-btn';
+      b.setAttribute('aria-controls', 'detail');
+      b.innerHTML = '<span class="i">' + (idx+1) + '</span><span>' + s.t + '</span>';
+      b.addEventListener('click', function(){ renderStep(idx); });
+      li.appendChild(b); stepsOl.appendChild(li);
+    });
+    renderStep(0);
+  }
+
+  function renderStep(i){
+    var f = FLOWS[cur.key], s = f.steps[i];
+    cur.i = i;
+    Array.prototype.forEach.call(stepsOl.querySelectorAll('.step-btn'), function(b, idx){
+      if (idx === i) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+      b.classList.toggle('done', idx < i);
+    });
+    document.getElementById('dKicker').textContent = '步骤 ' + (i+1) + ' · ' + f.title.split('：')[0];
+    document.getElementById('dTitle').textContent = s.t;
+    document.getElementById('dBody').innerHTML = s.body;
+    document.getElementById('dCode').innerHTML = s.code;
+    document.getElementById('dWhy').textContent = '为什么：' + s.why;
+    document.getElementById('counter').textContent = '步骤 ' + (i+1) + ' / ' + f.steps.length;
+    document.getElementById('prev').disabled = i === 0;
+    document.getElementById('next').disabled = i === f.steps.length - 1;
+    nodes.forEach(function(n, idx){ n.classList.toggle('on', s.on.indexOf(idx) > -1); });
+    var xs = s.on.map(function(k){ return X[k]; });
+    var x0 = xs[0], x1 = xs[xs.length-1];
+    seg.setAttribute('x1', Math.min(x0,x1)); seg.setAttribute('x2', Math.max(x0,x1));
+    if (anim) { anim.cancel(); anim = null; }
+    var paused = window.__engramAnimPaused || false;
+    if (reduce || paused || x0 === x1 || !packet.animate) {
+      packet.style.transform = 'translate(' + x1 + 'px,0)';
+      if (!reduce && !paused && x0 === x1 && packet.animate) {
+        anim = packet.animate([{transform:'translate(' + x1 + 'px,0) scale(1)', opacity:1},{transform:'translate(' + x1 + 'px,0)', opacity:.35},{transform:'translate(' + x1 + 'px,0)', opacity:1}], {duration:1400, iterations:Infinity});
+      }
+    } else {
+      packet.style.transform = '';
+      anim = packet.animate([{transform:'translate(' + x0 + 'px,0)', opacity:0},{opacity:1, offset:.12},{opacity:1, offset:.85},{transform:'translate(' + x1 + 'px,0)', opacity:0}], {duration:1800, iterations:Infinity, easing:'ease-in-out'});
+    }
+  }
+  var pauseBtn = document.getElementById('pauseAnim');
+  if (pauseBtn) {
+    pauseBtn.addEventListener('click', function(){
+      window.__engramAnimPaused = !window.__engramAnimPaused;
+      pauseBtn.setAttribute('aria-pressed', window.__engramAnimPaused ? 'true' : 'false');
+      pauseBtn.textContent = window.__engramAnimPaused ? '播放动画' : '暂停动画';
+      renderStep(cur.i);
+    });
+  }
+
+  function selectTab(t, focus){
+    tabs.forEach(function(x){
+      var on = x === t;
+      x.setAttribute('aria-selected', on ? 'true' : 'false');
+      x.setAttribute('tabindex', on ? '0' : '-1');
+    });
+    panel.setAttribute('aria-labelledby', t.id);
+    if (focus) t.focus();
+    renderFlow(t.getAttribute('data-flow'));
+  }
+  tabs.forEach(function(t, idx){
+    t.addEventListener('click', function(){ selectTab(t, false); });
+    t.addEventListener('keydown', function(e){
+      var n = null;
+      if (e.key === 'ArrowRight') n = tabs[(idx+1) % tabs.length];
+      else if (e.key === 'ArrowLeft') n = tabs[(idx-1+tabs.length) % tabs.length];
+      else if (e.key === 'Home') n = tabs[0];
+      else if (e.key === 'End') n = tabs[tabs.length-1];
+      if (n) { e.preventDefault(); selectTab(n, true); }
+    });
+  });
+  document.getElementById('prev').addEventListener('click', function(){ if (cur.i > 0) renderStep(cur.i - 1); });
+  document.getElementById('next').addEventListener('click', function(){ if (cur.i < FLOWS[cur.key].steps.length - 1) renderStep(cur.i + 1); });
+  panel.addEventListener('keydown', function(e){
+    if (e.target.closest && e.target.closest('.tab')) return;
+    if (e.key === 'ArrowRight' && cur.i < FLOWS[cur.key].steps.length - 1) { e.preventDefault(); renderStep(cur.i + 1); }
+    if (e.key === 'ArrowLeft' && cur.i > 0) { e.preventDefault(); renderStep(cur.i - 1); }
+  });
+  renderFlow('a');
+
+  /* ---------------- FAQ accordion ---------------- */
+  var qs = Array.prototype.slice.call(document.querySelectorAll('.faq-q'));
+  var allBtn = document.getElementById('faqAll');
+  function setQ(b, open){
+    b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    document.getElementById(b.getAttribute('aria-controls')).hidden = !open;
+  }
+  function syncAll(){
+    var all = qs.every(function(b){ return b.getAttribute('aria-expanded') === 'true'; });
+    allBtn.setAttribute('aria-pressed', all ? 'true' : 'false');
+    allBtn.textContent = all ? '全部收起' : '全部展开';
+  }
+  qs.forEach(function(b){ b.addEventListener('click', function(){ setQ(b, b.getAttribute('aria-expanded') !== 'true'); syncAll(); }); });
+  allBtn.addEventListener('click', function(){
+    var open = allBtn.getAttribute('aria-pressed') !== 'true';
+    qs.forEach(function(b){ setQ(b, open); }); syncAll();
+  });
+
+  /* ---------------- Chart reveal ---------------- */
+  var chart = document.getElementById('chart');
+  if (reduce || !('IntersectionObserver' in window)) { chart.classList.remove('chart-wait'); }
+  else {
+    var io = new IntersectionObserver(function(es){
+      es.forEach(function(e){ if (e.isIntersecting) { chart.classList.remove('chart-wait'); io.disconnect(); } });
+    }, { threshold: .35 });
+    io.observe(chart);
+  }
+})();
+</script>
+</body>
+</html>

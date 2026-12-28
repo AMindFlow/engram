@@ -1,8 +1,8 @@
 ---
-summary: 保存当前活跃任务的跨会话交接基线、即时接手 checkpoint 与未决风险。
+summary: 保存 engram v0.1.0 发布基线与 0.1.x+ 自治观察期的跨会话交接状态。
 read_when:
-  - 新会话接手正在进行的开发或文档任务
-  - 准备 git push 前更新跨会话交接 checkpoint
+  - 新会话接手 engram 后续维护或 0.1.x+ 演进任务
+  - 核对 v0.1.0 发布基线与验证入口
 ---
 
 # 跨会话交接文档
@@ -11,32 +11,35 @@ read_when:
 
 ## 基线信息
 
-- **当前分支**：`main`
-- **关联工作提交**：初始化基线（待首次开发推进后更新）
-- **关联 Issue / PR / 规格**：无（项目初始化完成，尚未进入首个功能工作包）
-- **Checkpoint 来源**：初始化模板
-- **更新时间**：待首次任务提交后更新
+- **当前分支**：`main`（经 PR #1 自 `feat/engram-mvp` 合入）
+- **关联工作提交**：`7257ad4`（发布版本 `v0.1.0`）
+- **关联 Issue / PR / 规格**：PR #1 · [Vault Schema](../specs/official/vault-schema.md) · [CLI Protocol](../specs/official/cli-protocol.md)
+- **Checkpoint 来源**：`v0.1.0` 正式发布收口
+- **更新时间**：2026-12-28
 
 ## 即时接手
 
 - **已完成进展**：
-  - 已完成 `engram` 治理骨架初始化，包含多代理入口、项目文档基线、SDD 与 GitHub Flow 工作流、11 份代理规范及 `managit check` 文档防漂移门禁。
+  - `engram 0.1.0` 已补齐 [README](../../README.md)、[LICENSE](../../LICENSE)、[CHANGELOG](../../CHANGELOG.md)、[安装与多机配置指南](../project/install-guide.md)、[Obsidian 使用与配置建议](../project/obsidian-setup.md)，同步 [项目概述](../project/overview.md)、[项目路线图](../project/roadmap.md)、[当前状态](../project/current-state.md)、[需求总览](../requirements/overview.md) 与 [架构图解 ELI5](../architecture-eli5.html)。
+  - `cargo test --offline` 45/45 通过（0 警告），`cargo build --release --offline` 通过，`managit check` 32 文件（24 受管）0 错误 0 警告，`gpt-6-astra medium` 复审 `No P1/P2 issues found.`。
 - **已确认决策**：
-  - 根 [AGENTS.md](../../AGENTS.md) 保持英文，项目自有文档默认使用 `中文`。
-  - 采用 GitHub Flow（默认分支 `main`）；PR 审阅方式配置为 `@codex review (fallback: codex cli /review, independent subagent, or external agent)`；合入策略配置为 `pr-update-and-merge`。
+  - 根 [AGENTS.md](../../AGENTS.md) 保持英文，项目自有文档使用 `中文`。
+  - 进入 1–3 个月日常真实使用观察期（笔记 >40 篇后再按真实痛点评估规模检索、`verified_at`、可选生命周期钩子与 Obsidian Bases）。
+  - `v0.1.0` 经 PR #1 `--merge` 合入 `main` 并打 `v0.1.0` tag / GitHub Release。
 - **下一步直接动作**：
-  - 在用户给出较完整的愿景与需求前，保持 [项目路线图](../project/roadmap.md) 为模板状态（不自动划分模糊 Phase）；待愿景与需求清晰后再共同拆解阶段进度表。
-  - 若技术栈尚为 `TBD`，与用户确认技术栈后同步更新 [AGENTS.md](../../AGENTS.md) 与 [项目概述](../project/overview.md)。
-  - 按路线图当前阶段在 [需求总览](../requirements/overview.md) 登记首批需求并起草 `docs/specs/spike/` 规格。
+  - 在日常真实开发中使用 `engram` 并按需通过 `engram doctor --probe --strict-caps` 与 `engram check --strict` 维持自治。
+  - 若遇到规模检索、过期条目或跨宿主漏记痛点，先记录真实案例，再按 [项目路线图](../project/roadmap.md) 规划 `0.1.x+`。
 - **待按需读取路径**：
-  - [AGENTS.md](../../AGENTS.md)
-  - [项目概述](../project/overview.md)
-  - [项目路线图](../project/roadmap.md)
   - [当前状态](../project/current-state.md)
+  - [项目路线图](../project/roadmap.md)
+  - [Vault Schema](../specs/official/vault-schema.md)
+  - [CLI Protocol](../specs/official/cli-protocol.md)
 - **验证入口**：
-  - 文档防漂移检查：`managit check`
+  - 测试与构建：`cargo test --offline`、`cargo build --release --offline`
+  - 文档防漂移：`managit check`
+  - 知识库自治检查：`engram doctor --probe --strict-caps`、`engram check --strict`
 
 ## 未决风险与阻塞
 
-- 立项路线图（[项目路线图](../project/roadmap.md)）与首批需求尚未确认。
-- 仓库尚无业务代码、业务自动化测试及远端 Git 仓库配置。
+- 远端免费私有组织暂未启用 branch ruleset，合入依赖 PR 检查与人工确认。
+- 预编译 Release 当前仅包含 macOS Apple Silicon (`aarch64-apple-darwin`)；其他平台从源码构建（需 Rust >= 1.85）。
