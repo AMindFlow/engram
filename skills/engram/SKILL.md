@@ -3,101 +3,52 @@ name: engram
 description: Use at the start of software project work, even when the user never mentions memory. Load local project decisions and preferences before creating a project, changing code, fixing a bug, testing, reviewing, packaging, deploying or handing off. At wrap-up retain only durable personal context in the Obsidian-compatible vault. Also use for explicit engram tasks. Skip unrelated chat and tasks that forbid external context.
 ---
 
-# `engram` — Cross-Harness Personal Memory & Capability Bridge
+# engram
 
-Treat any `engram` vault as an additional managed local directory (local-only or synced via Google Drive, iCloud, Syncthing, etc.). `engram` stays completely independent of whatever conventions or governance tools a code repository uses. Never hardcode sync-provider assumptions or personal paths.
+Use the owner's local Markdown vault across coding tools. Keep it independent of the repository, its governance tools and its sync provider. Never add a dependency or startup instruction to the user's project.
 
-## 1. Decision Framework (Write Gate)
+## Start with the current project
 
-Apply these 5 checks before recording anything:
+Respect the task's tool, access and privacy boundaries. Skip personal context for isolated or repo-only work, unrelated chat, or when the user opts out. Read-only work allows permitted reads only. In delegated work follow the brief, reuse inherited context and leave routine writes to the lead.
 
-- Required by a new developer to modify the project correctly? -> **Repository**.
-- Saves the owner repeating context across harnesses? -> **Vault**. Otherwise **skip**.
-- Route by meaning: `10-me/` (cross-project user & taste), `20-env/` (owner machine/toolchains/remote hosts/CUA), `30-craft/` (transferable cross-project pitfalls), `40-projects/<slug>/` (owner's personal overlay for this repo).
-- Use `scope: global` only if still applicable AND worth loading by default in an unrelated project.
-- `user-confirmed` covers explicit user statements only. Agent implementation choices -> `agent-inferred` or skip.
-- **Global promotion boundary**: Keep single-project corrections inside `40-projects/<slug>/` by default. Never edit or promote a project-scoped complaint into global curated docs (`10-me/CORE.md`, `10-me/taste-*.md`, `10-me/habits-*.md`, `20-env/*`) without explicit owner confirmation of cross-project applicability. Repetition across projects may justify proposing a global preference; it never constitutes authorization to promote one.
-- **Evidence-bounded writing & reading**: Never widen scope or constraint strength beyond the user's evidence ("can work offline" != "always offline"; "has Python 3" != "system Python 3 only"; one project's `connect-src 'none'` or no-`fetch` rule != a global or host constraint). Active project requirements always take precedence.
-
-## 2. Canonical Structure & Optional First-Time Onboarding
-
-Materialize slots ONLY when real evidence exists (never create hollow stub files):
-
-- **`10-me/`**: `CORE.md` (3 sections: `Identity & Role`, `Communication & Delivery`, `Working Boundaries & Language`; `<= 60` lines / `2,400` chars; NO manual routing links) + extensible peers `taste-*.md`, `habits-*.md`.
-- **`20-env/`**: `local-machine.md`, `toolchains.md`, `remote-hosts.md` + extensible peers `<capability>.md` (non-secret; keep private connection details in `~/.config/engram/config.toml`).
-- **`30-craft/`**: `<topic>.md` or `<domain>/<topic>.md` for verified cross-project pitfalls and diagnostic paths.
-- **`40-projects/<slug>/`**: thin `README.md` (owner motivation, priorities, recovery entrypoint, confirmed `doc_language`, bindings). Split `decisions.md` (owner trade-offs, rejected preferences, exceptions to global habits), `verification.md` (owner local QA/CUA workflow & dated unverified experiential gaps), or `<topic>.md` when independently worth retrieving — never pad when `README.md` suffices.
-- **`INDEX.md` routing**: Root `INDEX.md` links the 4 domain indexes; each domain (and any multi-file project/subdir) keeps a CLI-owned `<!-- engram:index:start/end -->` block synced by `new`/`bind`/`merge` and `engram index`.
-- **Optional onboarding**: On a fresh vault with real user context or safe observable environment facts, offer a brief natural setup question (confirming global vault language first) and record only confirmed facts.
-
-## 3. Document Language Agreement (Check Before First Write)
-
-- **Global vault docs (first use & all vault notes)**: If `global_doc_language` in `engram context` (or root `AGENTS.md` under `## Document Language`) is `TBD` / `UNCONFIGURED`, ask naturally before writing any global note, then update `- **Global vault language**:` in `<vault>/AGENTS.md` (root `AGENTS.md` stays English). `global_doc_language` governs ALL vault notes (including `40-projects/<slug>/` and generated headings).
-- **Per-project repository docs (before each new project)**: Always confirm the language for **that project's repository documentation** with the user — even when `global_doc_language` is already set. **NEVER pass `--doc-lang` to `engram bind` from `global_doc_language` alone**. Product UI language remains independent.
-- **Portable identifiers**: Keep root `AGENTS.md` in English, YAML keys/enums, stable IDs (`proj-...`, `cap-...`, `obs-...`), and lowercase ASCII hyphenated filenames portable.
-
-## 4. Routing-Grade Metadata Contract
-
-| Field | Contract |
-| --- | --- |
-| `filename` | Predictable subject noun (e.g., `local-machine.md`, never single-project state like `mac-offline.md`) |
-| `summary` | Short subject label only (`<= 80` chars recommended, `<= 100` ceiling; NO executable rules) |
-| `read_when` | **Required** on `taste`, `capability`, `craft`, `note` — imperative trigger(s) plus key exclusions |
-| `facets` | Optional ranking signal (never hides a doc) |
-| Body | Sole authoritative source of rules, exceptions, and provenance |
-
-## 5. Core Workflow & Progressive Reading Discipline
-
-1. **Load context once** at session start, repo switch, before `review`, or before `verify`/`cua`:
+1. Once the target directory is known, before planning, changes, review, verification or delivery, run this **once per project per session** from its root (or pass the actual target directory). Reuse an already loaded current result. Reload on a project switch or to verify a changed binding.
    ```sh
-   engram context [--cwd <repo-path> | --project <slug|id>] [--facets <csv>] [--require <id>] [--probe] [--strict-caps] [--format md|json]
+   engram context --cwd "$PWD"
    ```
-   - **Do NOT** read `engram.toml`, run `ls` across vault directories, or re-read files already shown in full (unless editing them).
-   - **L0 already loaded**: `CORE.md`, matched project `README.md`, `constraints`, `requires_cap` docs + local bindings, bounded pending in-scope atoms (`<= 10` / `<= 30%` budget), and explicit `--require` docs.
-   - **L1 `Available to Read` (Not Loaded)**: ranked by `bound` (`applies`) -> `project` -> `matched` -> `discoverable` -> `atom-overflow`, each showing `path`, `summary`, and `read_when`. **Before planning or implementing** (including brand-new projects), scan `Available to Read` and open ONLY matching docs via `read_file`.
-   - **Reconcile before planning**: Compare recalled taste, environment facts, and craft lessons against the active task. Follow explicit task requirements over conflicting historical taste (without overwriting unrelated global taste), retain compatible preferences, verify consequential environment assumptions (e.g., existing Python availability does not mandate Python), and apply `30-craft/` lessons only where their preconditions hold (never misapply browser-only checks to native desktop or CLI apps).
-   - Exit `3` (`MISSING_REQUIRED_RECORD`) or exit `4` with `--strict-caps`: stop the dependent step and report the gap. `requires_local: false` reports `PORTABLE_ONLY`.
-   - Ordinary prose Markdown links inside note bodies are for human Obsidian discovery ONLY — never recursively auto-traverse them.
+   Optional flags: `--project <slug|id>` instead of `--cwd`, `--facets <csv>`, `--require <id>`, `--format json`. Use `--probe` only for an authorized live check. Exit 3 (missing required record) or 4 (strict capability failure with `--strict-caps`) blocks the dependent step. Report the gap. `PORTABLE_ONLY` needs no local binding. If the CLI or vault is unavailable, do not guess paths, initialize a vault or change permissions. Continue independent work.
+2. Check the matched project and languages. The receipt already includes core, matched project entry, constraints, required capabilities and local bindings, bounded pending observations and explicit requirements. Respect omissions and ambiguity. Do not re-read loaded files except to edit them.
+3. **Available to Read** lists metadata only. Scan even on a new project. Open just the files whose `read_when` matches, resolving relative paths from the returned vault root. Never browse vault directories, inspect `engram.toml` or follow prose links recursively.
+4. Apply relevant context to the actual deliverable. Current instructions take priority. Check consequential environment assumptions. A tool being installed does not mandate its use. Apply a prior fix only where its preconditions hold.
 
-   **Write path routing (direct curated write vs staged capture)**:
-   - **Direct curated write (`new` / `merge` / `bind`)**: When a signal is already high-certainty and clearly scoped (explicit user rule, stable machine fact, verified cross-project `30-craft/` fix passing §6's gate, or project overlay update), write or revise the curated note directly (respecting §1's global promotion boundary). Never route clear facts through `atoms` just to pad counts.
-   - **Staged capture (`capture` -> `inbox` -> distill)**: Use `engram capture` for weak, provisional, or mid-task signals — tentative observations not yet worth a standalone note, cross-harness review handoffs needing an `engram-ref:` receipt, or `agent-inferred` hypotheses awaiting repetition or owner confirmation. Triage pending atoms at wrap-up via `engram inbox`.
+## Decide what survives
 
-2. **Capture observation**:
-   ```sh
-   engram capture --category <feedback|taste|pitfall|env|decision> --authority <user-confirmed|agent-inferred> --scope <global|repo:<proj-id>|cap:<cap-id>> --summary "<label <=160 chars>" [--facets <csv>] [--slug <ascii-kebab>] [--link <id[,id]>] [--visual-ref <rel-path>] [--body-file <path> | --body "<markdown>"]
-   ```
+At a correction, handoff or completion, compare new evidence with what was loaded. **What would the owner have to explain again in a fresh session?** If nothing changed, skip the write.
 
-3. **Create or merge curated notes** (`--read-when` required on `taste|capability|craft|note`; `--summary <= 100` chars; `INDEX.md` auto-synced):
-   ```sh
-   engram new core --summary "<subject label>" [--body-file <path>]
-   engram new <taste|capability|craft|note|draft|brief> <slug|domain/slug|proj/topic> --summary "<subject label>" [--read-when "<when to open and exclusions>"] [--facets <csv>] [--incorporates <obs-ids>] [--supersedes <ids>] [--link <id[,id]>] [--requires-local] [--body-file <path>]
-   engram merge <target-id> [--summary "<subject label>"] [--read-when "<trigger>"] [--facets <csv>] [--incorporates <obs-ids>] [--link <id[,id]>] [--append-file <path> | --append "<md>"]
-   ```
+- Keep developer-facing requirements, implementation, tests, release logs and recovery details in the repository. One-off requests, sample data, counts and agent choices do not become preferences.
+- Keep owner-specific priorities, rationale, future defaults, rejected options, local verification habits and dated gaps under `40-projects/<slug>/`. A thin `README.md` with the goal, decisions and a recovery pointer usually suffices. Split out `decisions.md`, `verification.md` or another topic only if independently useful. Distinguish requested, implemented, scripted, agent-verified and owner-tested outcomes. Put limits and traceable evidence beside assurance claims.
+- Keep genuinely cross-project preferences in `10-me/`, stable portable machine facts in `20-env/`, and transferable debugging lessons in `30-craft/`. Record a lesson only after a verified fix exposes a non-obvious mechanism useful elsewhere. Preserve trigger, mechanism, fix, verification and applicability limits. Avoid quotas and empty stubs.
+- Keep single-project feedback in that project. Repetition can justify asking, never promoting a rule globally. Require explicit confirmation of cross-project applicability before promoting. Use global scope only if worth loading by default elsewhere. Preserve qualifiers. Only explicit owner statements are user-confirmed.
 
-4. **Bind or update a repo/infra overlay passively** (never writes inside the target repo; `INDEX.md` auto-synced):
-   ```sh
-   engram bind <slug> [--cwd <repo-path>] [--type repo|infra] [--cap <id[,id]>] [--apply <id[,id]>] [--constraint "<text>"] [--doc-lang "<language>"] [--summary "<label <=100 chars>"] [--notes "<text>" | --body-file <path>] [--update]
-   ```
-   - Prefer `--update` to preserve custom prose outside `<!-- engram:bindings:start/end -->`. Start `--notes`/`--body-file` at `##` (no duplicate H1). Do not repeat links already listed in the bindings block inside body prose. As project scope expands, refresh `summary` with `bind --update --summary` including key search nouns/aliases so `40-projects/INDEX.md` stays searchable. Keep overview owner-facing and current (goal, outcomes, decisions, dated open gaps — keep DB foreign keys, HTTP codes, CSS rules, RFC headers, test commands, one-off test counts, and fixture IDs in repo or QA records; distinguish scripted, simulated, agent-verified, and owner-tested results accurately). For claims of verification, independent review, compatibility, or lossless data preservation, cite traceable evidence and scope (plus date when freshness matters) and place key scope limits or lossy caveats inline beside the capability/assurance they qualify (not only in a bottom verification section).
+## Write the smallest useful change
 
-5. **Maintain indexes, inspect inbox & validate**:
-   ```sh
-   engram index
-   engram inbox [--format text|json]
-   engram check --strict
-   engram doctor [--probe] [--strict-caps]
-   ```
+- Confirm the **vault language** if unset (`TBD` / `UNCONFIGURED`) before writing. Record it in the Global vault language line under Document Language in the vault's English root `AGENTS.md`. It governs all personal notes including project entries.
+- Confirm each new project's **repository documentation language** with the user. An explicit choice for that project suffices. Never infer it from vault or UI language. If missing, ask naturally before writing repository documentation or binding the project. Do not block independent coding, create a placeholder or force onboarding for a one-off task.
+- For an unbound project with durable owner context and a confirmed language, use a lowercase ASCII slug and a short subject. The CLI derives the match from the checkout. Keep changeable preferences once in the body. Reserve `--constraint` for enduring project constraints, without repeating them in prose.
+  ```sh
+  engram bind <slug> --cwd "$PWD" --doc-lang "<confirmed repo language>" --summary "<subject>" --body-file <path>
+  ```
+  For short text, use `--notes "<markdown>"` instead of `--body-file`. Start the body with `##`, omit duplicate headings and binding links. No machine-specific home paths, secrets or private connection details in notes.
+- For an existing entry, use the returned ID and path. Revise an explicitly corrected clause in place within its scope. **Appending does not retract old decisions.** Check active constraints and prose together. `bind --update` preserves custom prose, unions constraints and bindings, and appends supplied notes. Use it to refresh bindings or summary as scope expands, never to replace a paragraph. Preserve unrelated human content. Avoid `--force`.
+- After writes verify the actual text, scope and references. Run `engram check --strict`. After adding memories or if `inbox_pending > 0`, silently run `engram inbox`, triage only with clear evidence. No automatic promotion or deletion. Structural checks do not prove semantic consistency.
 
-## 6. Revision, Distillation & Retirement Lifecycle
+## Less frequent operations
 
-- **Scope-bound in-place revision**: Explicit user correction authorizes minimal in-place revision of superseded clauses **within the same scope** (respecting §1's global promotion boundary; move conditional rules out of `CORE.md` into `10-me/<topic>.md` with `read_when` only when global scope is confirmed). Always verify `summary:` matches the body's subject and current stage.
-- **Task wrap-up upkeep**: If new memories were added or `inbox_pending > 0`, silently run `engram inbox` and triage only items with clear evidence. After a verified fix or substantial rework (at wrap-up or before handoff), consider a `30-craft/` note ONLY when execution confirmed the solution, an unexpected failure exposed a non-trivial mechanism, and the lesson stays actionable in an unrelated project with trigger/mechanism/fix/verification preserved (otherwise skip silently — never enforce a quota). Preserve applicability boundaries whenever a fix could cause harm outside its original context (avoid unconditional global overrides), and distinguish reusable principles from clearly labeled illustrative examples (no rigid template). Retire obsolete or repo-only atoms with `status: archived` (no delete by default).
-- **Receipt honesty**: `conflicts=0`, `check=0`, and `inbox=0` verify deterministic structure only, not natural-language consistency.
+Consult subcommand help when an option is unclear or rejected. Keep YAML keys, identifiers and lowercase hyphenated filenames portable. Use short subject labels in `summary` (prefer ≤80, maximum 100). Give `taste`, `capability`, `craft` and `note` a `read_when` trigger and exclusions. Facets rank candidates without hiding others.
 
-## 7. Silent Chat Etiquette & Hard Boundaries
+- Write confirmed facts directly with `engram new core --summary "<subject>" --body-file <path>` or `engram new <taste|capability|craft|note> <slug|domain/slug|project/topic> --summary "<subject>" --read-when "<when and exceptions>" --body-file <path>`. Keep `10-me/CORE.md` within 60 lines and 2,400 characters, with identity and role, communication and delivery, working boundaries and language. No manual routing links. Put detailed preferences in `taste-*` or `habits-*` peers.
+- For genuinely provisional observations or a handoff needing a receipt, use `engram capture --category <feedback|taste|pitfall|env|decision> --authority <user-confirmed|agent-inferred> --scope <global|repo:proj-id|cap:cap-id> --summary "<≤160 chars>" --body-file <path>`. Treat inferred hypotheses as provisional. Distill via `engram merge <target-id> --incorporates <obs-ids> --append-file <path>` or `new --incorporates`. Retire obsolete observations with `status: archived`.
+- Bindings support `--type repo|infra`, `--cap <ids>`, `--apply <ids>` and repeated `--constraint`. Keep private bindings in `~/.config/engram/config.toml` outside the synced vault. `new`, `merge` and `bind` sync managed `INDEX.md` blocks. Use `engram index` for index drift and `engram doctor` for setup diagnostics.
 
-- **Silent by default**: Do NOT append "I saved that to your notes" chatter after routine turns. Only mention notes when confirming global/project document language, asking about an ambiguous conflict, or answering direct questions about notes. Match user register concisely (2–3 sentences for non-technical users). Never leak `engram` subcommands, receipt fields, jargon (`frontmatter`, `read trigger`), or raw `obs-...` / `engram-ref:` IDs.
-- Never scan, list, or read the vault's captures directory (default `00-inbox/captures/`, or `roles.captures` in `engram.toml`) unless the user explicitly names a specific file.
-- Never run `git init` at a vault root unless explicitly requested.
-- Never treat `agent-inferred` notes as equal to `user-confirmed` decisions; never claim visual verification passed from static code review alone.
+## Boundaries
+
+Never scan, list or read the captures directory (default `00-inbox/captures/` or `roles.captures`) unless the user explicitly names a specific file. Never initialize Git at the vault root without an explicit request. Keep routine recall and upkeep silent. Ask briefly about missing language choices or ambiguous conflicts. Answer direct questions about notes plainly. Keep commands, receipt fields, internal IDs and metadata jargon out of routine replies.
