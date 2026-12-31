@@ -1,6 +1,6 @@
 ---
 name: engram
-description: Manage a local, Obsidian-compatible personal knowledge vault across AI coding harnesses (Codex, AGY, pi agent, dsh, etc.). Load deterministic L0/L1 context packs with read_when routing and local capability resolution, maintain per-directory INDEX.md navigation, capture human-readable observations with privacy gating, inspect inbox distillation clusters, bind repos passively, and check vault hygiene.
+description: Use at the start of software project work, even when the user never mentions memory. Load local project decisions and preferences before creating a project, changing code, fixing a bug, testing, reviewing, packaging, deploying or handing off. At wrap-up retain only durable personal context in the Obsidian-compatible vault. Also use for explicit engram tasks. Skip unrelated chat and tasks that forbid external context.
 ---
 
 # `engram` — Cross-Harness Personal Memory & Capability Bridge
