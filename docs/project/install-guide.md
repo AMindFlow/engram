@@ -55,7 +55,13 @@ cp -R skills/engram ~/.agents/skills/engram
   # 或 Claude Code:
   mkdir -p ~/.claude/skills && ln -sfn ~/.agents/skills/engram ~/.claude/skills/engram
   ```
-- 对于没有 Skill 机制的轻量 Harness，在项目或全局指令中指引它先读 `<vault>/AGENTS.md` 并调用 `engram context`。
+
+### 验证新会话能否主动使用
+
+在已绑定的项目里新开会话，直接安排一项小改动，不提技能名称。查看第一次改文件之前是否读取了 `SKILL.md`、执行了 `engram context` 并命中目标项目。再核对交付物是否遵循仅在个人笔记中记录的约定。没有新增长期信息时，知识库应保持不变。
+
+- `doctor` 能找到安装目录，只能说明本机安装可见。若宿主显示了简介却读不到技能，检查软链实际指向的文件及本次会话的读取权限，尤其是非交互运行时。无需把整个知识库加入工作区。
+- 若宿主只展示名称和路径，简介里的触发条件可能不可见。仅在实测仍漏触发时，可在宿主的个人指令中补一句「处理软件项目时，除非要求隔离或禁用个人上下文，按 engram 技能开始和收尾。」无需改各项目的 `AGENTS.md`。没有技能发现机制时，个人指令中可直接给出已安装的 `SKILL.md` 路径。
 
 ## 3. 初始化知识库与本机配置
 
