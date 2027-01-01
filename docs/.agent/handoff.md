@@ -1,45 +1,26 @@
 ---
-summary: 保存 engram v0.1.0 发布基线与 0.1.x+ 自治观察期的跨会话交接状态。
+summary: 记录 engram v0.1.1 的技能发现、安装和发布核验入口，供观察期后续维护接手。
 read_when:
-  - 新会话接手 engram 后续维护或 0.1.x+ 演进任务
-  - 核对 v0.1.0 发布基线与验证入口
+  - 接手 engram v0.1.x 维护、核对技能交付或排查新会话漏触发
 ---
 
 # 跨会话交接文档
 
-> 维护规范见 [交接与续作规范](conventions/handoff.md)，新建分支交接文档可复制 [交接模板](../templates/handoff.md)。
-
 ## 基线信息
 
-- **当前分支**：`main`（经 PR #1 自 `feat/engram-mvp` 合入）
-- **关联工作提交**：`7257ad4`（发布版本 `v0.1.0`）
-- **关联 Issue / PR / 规格**：PR #1 · [Vault Schema](../specs/official/vault-schema.md) · [CLI Protocol](../specs/official/cli-protocol.md)
-- **Checkpoint 来源**：`v0.1.0` 正式发布收口
-- **更新时间**：2026-12-28
+- 目标分支 `main`，来源 `fix/skill-discovery`，工作提交 `d906294`，发布基线 `v0.1.0`。
+- [Issue #3](https://github.com/AMindFlow/engram/issues/3) 对应 [REQ-07](../specs/official/skill-routing.md)。合入状态见关联 PR，发布状态以 [GitHub Releases](https://github.com/AMindFlow/engram/releases) 和标签为准。
+- 手工提炼（无可手动调用的原生 compact），已核对基线并脱敏。2027-01-02 更新。
 
 ## 即时接手
 
-- **已完成进展**：
-  - `engram 0.1.0` 已补齐 [README](../../README.md)、[LICENSE](../../LICENSE)、[CHANGELOG](../../CHANGELOG.md)、[安装与多机配置指南](../project/install-guide.md)、[Obsidian 使用与配置建议](../project/obsidian-setup.md)，同步 [项目概述](../project/overview.md)、[项目路线图](../project/roadmap.md)、[当前状态](../project/current-state.md)、[需求总览](../requirements/overview.md) 与 [架构图解 ELI5](../architecture-eli5.html)。
-  - `cargo test --offline` 45/45 通过（0 警告），`cargo build --release --offline` 通过，`managit check` 32 文件（24 受管）0 错误 0 警告，`gpt-6-astra medium` 复审 `No P1/P2 issues found.`。
-- **已确认决策**：
-  - 根 [AGENTS.md](../../AGENTS.md) 保持英文，项目自有文档使用 `中文`。
-  - 进入 1–3 个月日常真实使用观察期（笔记 >40 篇后再按真实痛点评估规模检索、`verified_at`、可选生命周期钩子与 Obsidian Bases）。
-  - `v0.1.0` 经 PR #1 `--merge` 合入 `main` 并打 `v0.1.0` tag / GitHub Release。
-- **下一步直接动作**：
-  - 在日常真实开发中使用 `engram` 并按需通过 `engram doctor --probe --strict-caps` 与 `engram check --strict` 维持自治。
-  - 若遇到规模检索、过期条目或跨宿主漏记痛点，先记录真实案例，再按 [项目路线图](../project/roadmap.md) 规划 `0.1.x+`。
-- **待按需读取路径**：
-  - [当前状态](../project/current-state.md)
-  - [项目路线图](../project/roadmap.md)
-  - [Vault Schema](../specs/official/vault-schema.md)
-  - [CLI Protocol](../specs/official/cli-protocol.md)
-- **验证入口**：
-  - 测试与构建：`cargo test --offline`、`cargo build --release --offline`
-  - 文档防漂移：`managit check`
-  - 知识库自治检查：`engram doctor --probe --strict-caps`、`engram check --strict`
+- `v0.1.1` 更新伴生技能、[安装流程](../../README.md)和[安装检查](../project/install-guide.md#codex-安装检查)。CLI 命令与知识库格式保持不变。独立 ZIP 和 Apple Silicon 预编译包的技能正文应与标签一致。
+- 五轮 AGY 试用中，末轮 20 个允许读取的项目新会话都在动手或答复前加载。Codex Desktop 本机四道同题中，默认条件下两题加载，加入一行个人指令后四题加载。分组结果仅适用于当次条件。
+- 安装 Agent 只读检查目标账户的生效文件，决定是否添加的人是用户。已用合成用户复验新装提醒和复装去重。不要把提醒改成自动写入或在项目内添加启动指令。
+- 继续观察时查[当前状态](../project/current-state.md)，按[复验步骤](../specs/official/skill-routing.md#用-demo-项目复查技能)隔离合成库。检查首次改动前的调用、目标目录、交付物与记录范围，另测明确隔离及没有长期信息的任务。
+- 发布检查使用 `cargo test --offline --locked`、`cargo build --release --offline --locked` 和 `managit check --root .`。从发布页回下载两个包，核对校验值，并在临时用户下移走解压目录后重测 `engram doctor` 与 `engram check --strict`。
 
 ## 未决风险与阻塞
 
-- 远端免费私有组织暂未启用 branch ruleset，合入依赖 PR 检查与人工确认。
-- 预编译 Release 当前仅包含 macOS Apple Silicon (`aarch64-apple-darwin`)；其他平台从源码构建（需 Rust >= 1.85）。
+- 技能简介是否可见取决于宿主和版本。单纯解压不会执行安装提醒。AGY 个别收尾仍可能多记实现细节。
+- 预编译包面向 macOS Apple Silicon。其他平台按[安装指南](../project/install-guide.md)从源码构建。
