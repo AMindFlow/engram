@@ -64,6 +64,7 @@ Skip routine help and index calls. Consult `engram <command> --help` for unfamil
 
 Installation only. Some Codex sessions list a skill's name and path without its description. A working link does not prove automatic use.
 
+- Install once, normally at `~/.agents/skills/engram` for the target user. Copy the entire `engram/` folder from an extracted package. For the primary install, symlink only to a retained source checkout. Reuse a matching install. Check existing files and links before upgrades to avoid nested copies or overwriting user content.
 - **Read only**, if allowed. Use the target user's `CODEX_HOME` or, only if unset, `~/.codex`. Never inspect both locations. A nonblank `AGENTS.override.md` takes precedence over `AGENTS.md`. Check only relevant instructions and keep unrelated content private. Never create, append to or replace either file during setup.
 - If the effective instructions already cover the same behavior in any language, skip the suggestion. If instructions are inaccessible, conflicting, incomplete or shadowed by an override, ask the owner to review them without proposing a second rule.
 - If the rule is absent, including on a new machine, explain the discovery limitation once at handoff. Give the actual personal file path and this optional line for the owner to add manually, keeping existing text. Never repeat the reminder during routine work.
