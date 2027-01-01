@@ -2,6 +2,13 @@
 
 All notable changes to `engram` are documented in this file.
 
+## [0.1.1] - 2027-01-02
+
+- 调整技能描述和启动步骤，让编码、调试、评审与交付任务更容易在动手前加载目标项目的上下文。明确要求隔离时跳过个人上下文。
+- 收尾时保留有长期价值的个人取舍，区分项目约定、一次性例外与长期纠偏，减少重复记录仓库已有的实现细节。
+- 为 Codex 安装、重挂或升级技能时，安装 Agent 只读核对生效的个人指令。缺少约定时向用户提醒一次，已有等价规则时跳过，不代写个人文件。
+- macOS Apple Silicon 预编译包包含更新后的技能，另提供独立技能 ZIP。CLI 命令、依赖和知识库格式保持兼容，无需迁移。
+
 ## [0.1.0] - 2026-12-28
 
 First public-ready release consolidating the core CLI, portable Agent Skill, Obsidian-compatible vault protocol, and empirical validation across Series A/B/C (`0.0.1`–`0.0.18`).

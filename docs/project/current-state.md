@@ -12,24 +12,24 @@ read_when:
 
 ## 基线状态
 
-- **当前阶段**：正式发布 **`engram 0.1.0`**（完成 Series A/B/C 共 10 轮实机实验与三路反事实回放、补齐 GitHub Agent 自助安装文档 `README.md`/`LICENSE`/`CHANGELOG.md`/`install-guide.md`、同步官方规格与 ELI5 图解，并将在本机 Google Drive `hive` 知识库完成自举，开启 `0.1.x+` 自治观察期）。
-- **默认分支**：`main`（GitHub Flow，PR #1 合入 `main` 并打 `v0.1.0` tag 与 GitHub Release；远端 `AMindFlow/engram` 私有仓）。
-- **合并策略**：`pr-update-and-merge`（私有免费组织暂不支持 repository ruleset）。
+- **当前阶段** 进入 `0.1.x+` 观察期。`v0.1.1` 调整[技能发现与项目记录](../specs/official/skill-routing.md)，加入 Codex 安装提醒。CLI 命令与知识库格式不变。
+- **默认分支** [AMindFlow/engram](https://github.com/AMindFlow/engram) 的 `main`。预编译包面向 macOS Apple Silicon，另有独立技能 ZIP。两者同版并提供 SHA-256。
+- **合并策略** 按 [GitHub Flow](../workflow/git.md) 对齐主线、评审和复验。没有远端 CI 时在本地验证后通过 PR 合入。
 
 ## 阶段焦点
 
-- 保持 `0.1.0` 稳定自用 1–3 个月（笔记 > 40 篇），让真实使用摩擦驱动后续 `0.1.x+` 改进（参见 [项目路线图](roadmap.md)）。
-- 验证入口：`cargo test --offline`（45/45 通过）、`cargo build --release --offline`、`managit check`（本仓库自检）、`engram check --strict`、`engram index` 与 `engram doctor --probe --strict-caps`。
+- 通过日常使用观察技能是否在改动前加载正确项目，以及收尾时是否纠正过期约定、保留一次性例外的边界。按[项目路线图](roadmap.md)评估后续改进。
 
 ## 未决决策与已知风险
 
-- 远端免费私有组织暂未启用 branch ruleset，合入依赖 PR 检查与人工确认。
+- 部分 Codex 会话展示技能名和路径，省略简介。只复制文件的工具不会执行[安装检查](install-guide.md#codex-安装检查)。用新会话验证是否触发，单次试验结果不外推到其他宿主。
 - 探针 `PROBE_OK` 反映用户配置命令的退出码，工具本身无法证明外部宿主机业务语义。
 
 ## 验证入口
 
-- 单元与集成测试：`cargo test --offline`
-- 释放构建：`cargo build --release --offline`
+- 单元与集成测试 `cargo test --offline --locked`
+- 发布构建 `cargo build --release --offline --locked`
+- 技能验证按[隔离项目复查步骤](../specs/official/skill-routing.md#用-demo-项目复查技能)操作。核对两种发布包的 `SKILL.md` 与同版源码一致，并在移走解压目录后复验。
 - 文档防漂移检查：`managit check`
 - 个人知识库自检：`engram check --strict` 与 `engram doctor --strict-caps`
 
