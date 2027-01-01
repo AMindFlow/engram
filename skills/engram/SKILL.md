@@ -7,6 +7,8 @@ description: Use at the start of software project work, even when the user never
 
 Use the owner's local Markdown vault across coding tools. Stay independent of repository governance and sync providers. Do not add engram dependencies or startup instructions to projects.
 
+For machine setup only (installing, relinking or upgrading this skill), skip project recall. If Codex is a target, read [Codex setup](#codex-setup) before inspecting personal files. Run that check once, even for a skill-only install.
+
 ## Start with the current project
 
 Honor tool and privacy limits first. For isolation, repo-only access, unrelated chat or an opt-out, skip personal context entirely. Respect read-only work even at wrap-up. In delegated work follow the brief, reuse inherited context and leave routine writes to the lead.
@@ -57,6 +59,18 @@ Skip routine help and index calls. Consult `engram <command> --help` for unfamil
 - Write confirmed facts directly with `engram new core --summary "<subject>" --body-file <path>` or `engram new <taste|capability|craft|note> <slug|domain/slug|project/topic> --summary "<subject>" --read-when "<when and exceptions>" --body-file <path>`. Keep `10-me/CORE.md` within 60 lines and 2,400 characters across `Identity & Role`, `Communication & Delivery`, and `Working Boundaries & Language`. No manual routing links. Put detailed preferences in `taste-*` or `habits-*` peers.
 - For genuinely provisional observations or a handoff needing a receipt, use `engram capture --category <feedback|taste|pitfall|env|decision> --authority <user-confirmed|agent-inferred> --scope <global|repo:proj-id|cap:cap-id> --summary "<≤160 chars>" --body-file <path>`. Treat inferred hypotheses as provisional. Distill via `engram merge <target-id> --incorporates <obs-ids> --append-file <path>` or `new --incorporates`. Use `new --supersedes <ids>` for explicit supersession. Retire obsolete observations with `status: archived`.
 - `new` also supports `draft` and `brief`. Bindings support `--type repo|infra`, `--cap <ids>`, `--apply <ids>` and repeated `--constraint`. Keep private bindings in `~/.config/engram/config.toml` outside the synced vault. `new`, `merge` and `bind` sync managed `INDEX.md` blocks. Use `engram index` for index drift and `engram doctor` for setup diagnostics.
+
+## Codex setup
+
+Installation only. Some Codex sessions list a skill's name and path without its description. A working link does not prove automatic use.
+
+- **Read only**, if allowed. Use the target user's `CODEX_HOME` or, only if unset, `~/.codex`. Never inspect both locations. A nonblank `AGENTS.override.md` takes precedence over `AGENTS.md`. Check only relevant instructions and keep unrelated content private. Never create, append to or replace either file during setup.
+- If the effective instructions already cover the same behavior in any language, skip the suggestion. If instructions are inaccessible, conflicting, incomplete or shadowed by an override, ask the owner to review them without proposing a second rule.
+- If the rule is absent, including on a new machine, explain the discovery limitation once at handoff. Give the actual personal file path and this optional line for the owner to add manually, keeping existing text. Never repeat the reminder during routine work.
+
+  ```md
+  - For software project work, use the `engram` skill at the start and wrap-up unless personal context is disallowed.
+  ```
 
 ## Boundaries
 

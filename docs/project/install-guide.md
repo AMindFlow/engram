@@ -1,8 +1,9 @@
 ---
-summary: 说明 engram 从预编译包或源码安装、多 Harness 挂载 Skill、多机同步、升级卸载与排障步骤。
+summary: 说明 engram 安装、技能挂载、Codex 个人指令检查、多机同步与升级排障。
 read_when:
   - 首次在 macOS、Linux 或 Windows 本机安装或升级 engram
   - 将 skills/engram 挂载到多个 AI Coding Harness 或配置多机同步
+  - 为 Codex 安装技能、核对个人启动规则或排查新会话漏触发
   - 排查 engram doctor、PATH 或退出码 2/3/4 问题
 ---
 
@@ -14,7 +15,7 @@ read_when:
 
 ### 方式 A：GitHub Releases 预编译包（推荐）
 
-从 `AMindFlow/engram` Releases 页面下载对应版本的归档与 `.sha256` 校验文件（当前 `v0.1.0` 提供 macOS Apple Silicon `aarch64-apple-darwin` 包）：
+从 `AMindFlow/engram` Releases 页面下载对应版本的归档与 `.sha256` 校验文件，在单独的空目录校验并解压。`v0.1.0` 提供 macOS Apple Silicon 二进制，该版本的技能尚无 Codex 安装提醒。搭配新版技能时，按第 2 节使用与本文同版的技能目录。
 
 ```sh
 shasum -a 256 -c engram-v0.1.0-aarch64-apple-darwin.tar.gz.sha256
@@ -38,30 +39,57 @@ install -m 755 target/release/engram ~/.local/bin/engram
 
 ## 2. 挂载伴生 Skill 到各 Harness
 
-通用 Skill 位于仓库内 `skills/engram/`（含 `SKILL.md`）。默认推荐放在 `~/.agents/skills/engram`：
+通用 Skill 位于 `skills/engram/`。先检查目标是否已存在，包括软链。已有同版就复用。重新挂载时只调整已确认属于 engram 的旧链接，保留原目录和其他文件。
+
+**保留源码时**，从与本文同版的仓库根目录挂载。不要在旧版 `v0.1.0` 归档的解压目录执行此步骤。
 
 ```sh
-mkdir -p ~/.agents/skills
-# 若保留了源码仓库（便于随 git pull 自动同步）：
-ln -sfn "/absolute/path/to/engram/skills/engram" ~/.agents/skills/engram
-# 若使用 Release 解压包（无源码仓库）：
-cp -R skills/engram ~/.agents/skills/engram
+dest="$HOME/.agents/skills/engram"
+if [ -f "$PWD/skills/engram/SKILL.md" ] && [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
+  mkdir -p "$HOME/.agents/skills" && ln -s "$PWD/skills/engram" "$dest"
+fi
+```
+
+**使用新版独立技能包时**，跳过软链示例。从能看到 `engram/SKILL.md` 的解压目录复制。
+
+```sh
+dest="$HOME/.agents/skills/engram"
+if [ -f "$PWD/engram/SKILL.md" ] && [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
+  mkdir -p "$HOME/.agents/skills" && cp -R "$PWD/engram" "$dest"
+fi
 ```
 
 - 支持 `~/.agents/skills/` 的 Harness（如 AGY 等）可直接识别。
-- 若你使用的 Harness（如特定版本的 Codex CLI 或 Claude Code）仅扫描自身目录，可额外建立软链：
+- 只有宿主不扫描通用目录时，才在对应的专用目录挂载一次。以下以 Codex 为例。若安装给 Claude Code，将 `host_dir` 设为 `"$HOME/.claude"`。
   ```sh
-  mkdir -p ~/.codex/skills && ln -sfn ~/.agents/skills/engram ~/.codex/skills/engram
-  # 或 Claude Code:
-  mkdir -p ~/.claude/skills && ln -sfn ~/.agents/skills/engram ~/.claude/skills/engram
+  host_dir="${CODEX_HOME:-$HOME/.codex}"
+  dest="$host_dir/skills/engram"
+  if [ -f "$HOME/.agents/skills/engram/SKILL.md" ] && [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
+    mkdir -p "$host_dir/skills" && ln -s "$HOME/.agents/skills/engram" "$dest"
+  fi
   ```
+
+### Codex 安装检查
+
+**目标包含 Codex 时，安装 Agent 在挂载后执行一次**，包括独立技能包、换机、重挂和升级。只给其他宿主安装或日常编码时跳过。仅复制文件的安装器不会执行包内说明，可让负责安装的 Agent 读取 [SKILL.md 的 Codex setup](../../skills/engram/SKILL.md#codex-setup) 完成检查。
+
+部分 Codex Desktop 会话只展示技能名和路径，模型选技能前看不到 `description` 中的触发条件。本机四道同题中，原配置有两题在修改前加载，增加一句个人指令后四题均加载。其他版本可能展示简介，新机器不必等到漏触发才提示。
+
+1. **只读核对。** 只看目标用户的 `CODEX_HOME`，未设置时才看 `~/.codex`。非空白的 `AGENTS.override.md` 优先于同目录的 `AGENTS.md`。只核对相关指令，不回显私人内容。不要改项目或知识库的 `AGENTS.md` 来设置 Codex。
+2. **按含义去重。** 生效规则已有相同或等效约定时，跳过添加建议，语言、标点和列表格式可以不同。若已有规则被覆盖、只覆盖部分场景、明确限制使用，或无权读取，请人类核对生效文件，不叠加新规则。
+3. **确实缺少时提醒一次。** 在安装结果里说明简介可能不可见，列出实际个人文件路径和下面这一行，供人类自行决定是否添加。已有文件保留原文，缺文件时也由人类决定是否创建。安装 Agent 不创建、改写或追加个人指令，不用重定向覆盖文件。多宿主和多个安装入口合并为一次提示。
+
+```md
+- For software project work, use the `engram` skill at the start and wrap-up unless personal context is disallowed.
+```
 
 ### 验证新会话能否主动使用
 
 在已绑定的项目里新开会话，直接安排一项小改动，不提技能名称。查看第一次改文件之前是否读取了 `SKILL.md`、执行了 `engram context` 并命中目标项目。再核对交付物是否遵循仅在个人笔记中记录的约定。没有新增长期信息时，知识库应保持不变。
 
 - `doctor` 能找到安装目录，只能说明本机安装可见。若宿主显示了简介却读不到技能，检查软链实际指向的文件及本次会话的读取权限，尤其是非交互运行时。无需把整个知识库加入工作区。
-- 若宿主只展示名称和路径，简介里的触发条件可能不可见。仅在实测仍漏触发时，可在宿主的个人指令中补一句「处理软件项目时，除非要求隔离或禁用个人上下文，按 engram 技能开始和收尾。」无需改各项目的 `AGENTS.md`。没有技能发现机制时，个人指令中可直接给出已安装的 `SKILL.md` 路径。
+- 若人类选择添加个人指令，另开会话复测。明确要求隔离时应跳过个人上下文。仍漏触发时先检查生效文件和指令冲突，不要再加一份。
+- 宿主没有技能发现机制时，可在任务中直接提供已安装的 `SKILL.md` 路径。
 
 ## 3. 初始化知识库与本机配置
 
@@ -97,12 +125,13 @@ cp -R skills/engram ~/.agents/skills/engram
 
 ## 5. 升级与安全卸载
 
-- **升级**：
+- **完整升级**：
   ```sh
   cd /path/to/engram && git pull && cargo build --release
   install -m 755 target/release/engram ~/.local/bin/engram
   engram index && engram check --strict
   ```
+- **完整升级和仅升级技能**都要确认挂载指向新版。复制安装的技能不会随源码更新。目标包含 Codex 时复用[安装检查](#codex-安装检查)，同一次安装不重复提示。
 - **卸载（不触碰你的知识库数据）**：删除 `~/.local/bin/engram`、`~/.agents/skills/engram`（及其他手动创建的软链）和 `~/.config/engram/config.toml`；你的 Markdown 知识库仍完全保留，可用 Obsidian 直接打开。
 
 ## 6. 常见排障
