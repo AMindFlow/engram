@@ -4,7 +4,7 @@
 
 在 Codex、AGY、Claude Code、pi agent、dsh 等多个 AI Coding Harness 之间切换时，不用再重复描述你的偏好、踩坑经验和本机环境。`engram` 把个人记忆保存为一个你随时能用 Obsidian 打开和编辑的纯 Markdown 目录：同步方式无关（纯本地、Google Drive、iCloud、Syncthing 均可），与任何代码仓及其治理工具彻底解耦。
 
-- **当前版本**：`v0.1.0`（MIT License）
+- **当前版本** [`v0.1.1`](https://github.com/AMindFlow/engram/releases/tag/v0.1.1)（MIT License）
 - **形态**：单个静态 Rust 二进制（零运行时依赖）+ 通用 `skills/engram/SKILL.md`
 - **关键文档**：[详细安装与多机排障指南](docs/project/install-guide.md) · [Obsidian 使用与配置建议](docs/project/obsidian-setup.md) · [Vault Schema](docs/specs/official/vault-schema.md) · [CLI Protocol](docs/specs/official/cli-protocol.md) · [架构图解 ELI5](docs/architecture-eli5.html) · [CHANGELOG](CHANGELOG.md)
 
@@ -14,35 +14,29 @@
 
 把本仓库交给本机 AI Coding Agent 时，完整安装按以下 7 步执行。**只安装或升级技能时，直接执行第 2 步，包含适用的 Codex 检查。**
 
-只有独立技能包时，解压后可把这句话交给安装 Agent。
+已有 `v0.1.0` CLI 的用户可以只下载 [独立技能包](https://github.com/AMindFlow/engram/releases/download/v0.1.1/engram-skill-v0.1.1.zip) 和 [校验文件](https://github.com/AMindFlow/engram/releases/download/v0.1.1/engram-skill-v0.1.1.zip.sha256)。校验并解压后可把这句话交给安装 Agent。
 
 > 请先单独读解压目录里的 `engram/SKILL.md`，再按包内说明把这份技能安装给 Codex，告诉我还有什么需要自己处理。
 
 1. **安装 `engram` 二进制到 `PATH`（默认 `~/.local/bin/engram`）**
    - **优先下载 Release 预编译包**（如匹配当前平台，例如 Apple Silicon macOS）：
      ```sh
-     # 将 v0.1.0 压缩包与 .sha256 放到单独的空目录，在该目录校验和解压
-     shasum -a 256 -c engram-v0.1.0-aarch64-apple-darwin.tar.gz.sha256
-     tar -xzf engram-v0.1.0-aarch64-apple-darwin.tar.gz
-     mkdir -p ~/.local/bin && install -m 755 engram ~/.local/bin/engram
+     # 将 v0.1.1 压缩包与 .sha256 放到单独的空目录，在该目录校验和解压
+     shasum -a 256 -c engram-v0.1.1-aarch64-apple-darwin.tar.gz.sha256 &&
+       tar -xzf engram-v0.1.1-aarch64-apple-darwin.tar.gz &&
+       mkdir -p ~/.local/bin && install -m 755 engram ~/.local/bin/engram
      ```
    - **或从源码编译**（需要 Rust >= 1.85，匹配 `Cargo.lock` 锁定依赖）：
      ```sh
      cargo build --release
      mkdir -p ~/.local/bin && install -m 755 target/release/engram ~/.local/bin/engram
      ```
-   - 确认 `~/.local/bin` 在 `PATH` 中，并执行 `engram --version` 核对输出为 `engram 0.1.0`。
+   - 确认 `~/.local/bin` 在 `PATH` 中，并执行 `engram --version` 核对输出为 `engram 0.1.1`。
 
 2. **挂载通用 Skill**
-   - `v0.1.0` 的二进制可继续用。要获得新版安装提醒，请选用与本文同版的技能。先检查目标目录或软链，已指向本版就复用，已有其他内容先核对。保留源码时，从仓库根目录挂载。
-   ```sh
-   dest="$HOME/.agents/skills/engram"
-   if [ -f "$PWD/skills/engram/SKILL.md" ] && [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
-     mkdir -p "$HOME/.agents/skills" && ln -s "$PWD/skills/engram" "$dest"
-   fi
-   ```
-   - **仅有新版独立技能包**时，解压后将含 `SKILL.md` 的整个 `engram/` 目录复制到尚不存在的 `~/.agents/skills/engram`，跳过上面的软链命令。旧版 `v0.1.0` 归档只用于第 1 步。
-   - 若宿主不扫描通用目录，再按需挂载到其专用技能目录。详见[安装与多机配置指南](docs/project/install-guide.md)。
+   - 先读待安装的 `SKILL.md`，再检查目标 `~/.agents/skills/engram`。已有同版就复用。已有其他目录、文件或软链时先核对，避免覆盖或嵌套复制。
+   - **预编译包**复制 `skills/engram/`，**独立 ZIP** 复制 `engram/`。将含 `SKILL.md` 的整个目录复制到尚不存在的目标。解压目录之后可以移走。
+   - **保留源码**时可将目标软链到仓库的 `skills/engram/`。具体复制、挂载与升级命令见[安装指南](docs/project/install-guide.md#2-挂载伴生-skill-到各-harness)。
    - **目标包含 Codex 时，挂载后按 [Codex 安装检查](skills/engram/SKILL.md#codex-setup) 只读核对目标用户的个人指令**（`CODEX_HOME` 下，默认 `~/.codex/AGENTS.md`）。部分版本只展示技能名和路径。若缺少规则，交付时向人类展示一次可选的单行提示。已有等效规则就跳过，冲突或无法判断就请人核对。安装 Agent 不创建、追加或改写个人指令文件。
 
 3. **写入任何个人数据前，必须先向用户确认 2 件事（禁止代猜）**

@@ -9,53 +9,55 @@ read_when:
 
 # 安装与多机配置指南
 
-> 面向首次自用安装的人类用户与受托执行安装的 AI Coding Agent。若只需快速上手流程，见仓库根目录 `README.md`。
-
 ## 1. 获取并安装 `engram` 二进制
 
 ### 方式 A：GitHub Releases 预编译包（推荐）
 
-从 `AMindFlow/engram` Releases 页面下载对应版本的归档与 `.sha256` 校验文件，在单独的空目录校验并解压。`v0.1.0` 提供 macOS Apple Silicon 二进制，该版本的技能尚无 Codex 安装提醒。搭配新版技能时，按第 2 节使用与本文同版的技能目录。
+从 [v0.1.1 Release](https://github.com/AMindFlow/engram/releases/tag/v0.1.1) 下载 macOS Apple Silicon 预编译包与同名 `.sha256` 文件。在单独的空目录校验并解压。包内的 `engram` 是可执行文件，技能在 `skills/engram/`。完成第 1 步后继续第 2 步。
 
 ```sh
-shasum -a 256 -c engram-v0.1.0-aarch64-apple-darwin.tar.gz.sha256
-tar -xzf engram-v0.1.0-aarch64-apple-darwin.tar.gz
-mkdir -p ~/.local/bin
-install -m 755 engram ~/.local/bin/engram
+shasum -a 256 -c engram-v0.1.1-aarch64-apple-darwin.tar.gz.sha256 &&
+  tar -xzf engram-v0.1.1-aarch64-apple-darwin.tar.gz &&
+  mkdir -p ~/.local/bin && install -m 755 engram ~/.local/bin/engram
 ```
 
 ### 方式 B：从源码构建（全平台，需 Rust >= 1.85，匹配 `Cargo.lock` 锁定依赖）
 
 ```sh
-git clone https://github.com/AMindFlow/engram.git
-cd engram
-cargo build --release
-mkdir -p ~/.local/bin
-install -m 755 target/release/engram ~/.local/bin/engram
+git clone --branch v0.1.1 https://github.com/AMindFlow/engram.git &&
+  cd engram && cargo build --release --locked &&
+  mkdir -p ~/.local/bin && install -m 755 target/release/engram ~/.local/bin/engram
 ```
 
-- **确认 `PATH`**：在 `~/.zshrc` 或 `~/.bashrc` 中确保包含 `export PATH="$HOME/.local/bin:$PATH"`，然后重新加载终端并运行 `engram --version`（应输出 `engram 0.1.0`）。
+- **确认 `PATH`**：在 `~/.zshrc` 或 `~/.bashrc` 中确保包含 `export PATH="$HOME/.local/bin:$PATH"`，然后重新加载终端并运行 `engram --version`（应输出 `engram 0.1.1`）。
 - **Windows**：使用 `cargo build --release` 生成 `target\release\engram.exe`，放入用户自定义 bin 目录并加入用户 `PATH`。
 
 ## 2. 挂载伴生 Skill 到各 Harness
 
-通用 Skill 位于 `skills/engram/`。先检查目标是否已存在，包括软链。已有同版就复用。重新挂载时只调整已确认属于 engram 的旧链接，保留原目录和其他文件。
+安装 Agent 先单独读来源目录的 `SKILL.md`，再检查目标是否已存在，包括软链。已有同版就复用。以下命令只在目标不存在时安装。已有旧版时见[升级说明](#5-升级与安全卸载)。
 
-**保留源码时**，从与本文同版的仓库根目录挂载。不要在旧版 `v0.1.0` 归档的解压目录执行此步骤。
+**从发布包复制**。预编译包已内含技能，在解压根目录执行 `cd skills`。若仅更新技能，可继续用 `v0.1.0` CLI，单独下载同一 Release 的技能 ZIP 和校验文件，在另一个空目录执行以下两行。
 
 ```sh
-dest="$HOME/.agents/skills/engram"
-if [ -f "$PWD/skills/engram/SKILL.md" ] && [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
-  mkdir -p "$HOME/.agents/skills" && ln -s "$PWD/skills/engram" "$dest"
-fi
+shasum -a 256 -c engram-skill-v0.1.1.zip.sha256 &&
+  unzip engram-skill-v0.1.1.zip
 ```
 
-**使用新版独立技能包时**，跳过软链示例。从能看到 `engram/SKILL.md` 的解压目录复制。
+两条路径现在都能看到 `engram/SKILL.md`。执行以下复制命令，安装完成后即可移走解压目录。
 
 ```sh
 dest="$HOME/.agents/skills/engram"
 if [ -f "$PWD/engram/SKILL.md" ] && [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
   mkdir -p "$HOME/.agents/skills" && cp -R "$PWD/engram" "$dest"
+fi
+```
+
+**保留源码时**，跳过上述复制步骤，从仓库根目录挂载。不要链接到临时解压目录。
+
+```sh
+dest="$HOME/.agents/skills/engram"
+if [ -f "$PWD/skills/engram/SKILL.md" ] && [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
+  mkdir -p "$HOME/.agents/skills" && ln -s "$PWD/skills/engram" "$dest"
 fi
 ```
 
@@ -125,13 +127,13 @@ fi
 
 ## 5. 升级与安全卸载
 
-- **完整升级**：
+- **从源码升级到指定版本**。在保留的干净源码仓库中获取标签并构建。使用预编译包时按第 1 节操作。
   ```sh
-  cd /path/to/engram && git pull && cargo build --release
-  install -m 755 target/release/engram ~/.local/bin/engram
-  engram index && engram check --strict
+  git fetch origin tag v0.1.1 && git switch --detach v0.1.1 &&
+    cargo build --release --locked &&
+    install -m 755 target/release/engram ~/.local/bin/engram
   ```
-- **完整升级和仅升级技能**都要确认挂载指向新版。复制安装的技能不会随源码更新。目标包含 Codex 时复用[安装检查](#codex-安装检查)，同一次安装不重复提示。
+- **完整升级和仅升级技能**都要确认挂载指向新版。软链只调整已确认属于 engram 的链接。对复制安装的旧版，先核对并备份旧目录，保留用户修改，再将旧目录移出技能扫描路径，按第 2 节复制并核对 `SKILL.md`。目标包含 Codex 时复用[安装检查](#codex-安装检查)，同一次安装不重复提示。升级后运行 `engram doctor` 和 `engram check --strict`。
 - **卸载（不触碰你的知识库数据）**：删除 `~/.local/bin/engram`、`~/.agents/skills/engram`（及其他手动创建的软链）和 `~/.config/engram/config.toml`；你的 Markdown 知识库仍完全保留，可用 Obsidian 直接打开。
 
 ## 6. 常见排障
